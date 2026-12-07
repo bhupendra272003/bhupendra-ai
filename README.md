@@ -21,7 +21,7 @@ VYRON AI is an independent project and is not part of the VyronOS source tree. F
 - SQLite audit trail for approved, rejected, and denied tool attempts
 - Optional local voice transcription (faster-whisper CPU) and speech output (installed OS voices)
 - Optional PySide6 desktop interface for chat, voice, local image analysis, supervised computer interaction, workflows, memory, and approved tools
-- On-demand screenshot preview and individually approved single-click or bounded text-entry actions (optional computer extra)
+- On-demand screenshot preview, local vision suggestions for visible UI controls, and individually approved single-click or bounded text-entry actions (optional computer extra)
 - Local image understanding through a separately configured Ollama vision model (PNG, JPEG, WebP; up to 5 MiB)
 - Cloud disabled by default; no automatic local-to-cloud fallback
 - Environment-based configuration and loopback-only default binding
@@ -77,9 +77,9 @@ The desktop command starts the API bound to `127.0.0.1` if one is not already ru
 - Tool catalog and a confirmation dialog showing the exact tool name and arguments before execution.
 - Optional local audio transcription into the chat composer and speech playback of the latest reply.
 - Vision tab for local PNG/JPEG/WebP image analysis through the configured Ollama vision model.
-- Computer Control tab for on-demand screenshot preview and one-action-at-a-time approved clicking or typing; install the separate computer extra to enable it.
+- Computer Control tab for on-demand screenshot preview, local UI target suggestions, and one-action-at-a-time approved clicking or typing; install the separate computer extra to enable it.
 
-The app does not open the microphone automatically or run background listening. Tool execution and workflow execution remain separate explicit approvals. See [docs/DESKTOP_APP.md](docs/DESKTOP_APP.md) and [docs/LOCAL_COMPUTER_CONTROL.md](docs/LOCAL_COMPUTER_CONTROL.md).
+The app does not open the microphone automatically or run background listening. Tool execution and workflow execution remain separate explicit approvals. See [docs/DESKTOP_APP.md](docs/DESKTOP_APP.md), [docs/LOCAL_COMPUTER_CONTROL.md](docs/LOCAL_COMPUTER_CONTROL.md), and [docs/LOCAL_VISUAL_UI.md](docs/LOCAL_VISUAL_UI.md).
 
 ## Local vision
 
@@ -89,7 +89,7 @@ Configure a vision-capable Ollama model separately from the normal chat model. F
 VYRON_OLLAMA_VISION_MODEL=llava:7b
 ~~~
 
-The desktop app's Vision tab sends a user-selected PNG, JPEG, or WebP image (maximum 5 MiB) to the configured local Ollama server. The API validates the encoded image and file signature, returns the analysis, and does not save the image or analysis in conversation memory. The vision feature has no cloud fallback and does not control the mouse or keyboard. See docs/LOCAL_VISION.md.
+The desktop app's Vision tab sends a user-selected PNG, JPEG, or WebP image (maximum 5 MiB) to the configured local Ollama server. The API validates the encoded image and file signature, returns the analysis, and does not save the image or analysis in conversation memory. The vision feature has no cloud fallback. In Computer Control, VYRON can also suggest visible UI target coordinates from a screenshot; suggestions must be reviewed and copied manually and never trigger actions. See docs/LOCAL_VISION.md and docs/LOCAL_VISUAL_UI.md.
 
 ## Local voice
 
@@ -153,7 +153,8 @@ Cloud requests require per-request consent, cloud enabled in local configuration
 8. Desktop interface — first usable version
 9. Local image and screenshot understanding — foundation complete
 10. Supervised computer interaction — first local desktop control layer
-11. Optional VyronOS integration bridge
+11. Visual UI understanding — local suggestion-only foundation complete
+12. Optional VyronOS integration bridge
 
 ## VyronOS preservation rule
 
