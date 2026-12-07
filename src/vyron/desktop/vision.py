@@ -11,6 +11,8 @@ def parse_ui_targets(response: str, width: int, height: int) -> list[dict[str, A
     """Return bounded candidate centers; these are suggestions, never executable actions."""
     if width <= 0 or height <= 0:
         raise ValueError("A valid screenshot size is required.")
+    if len(response) > 12_000:
+        raise ValueError("Vision response exceeded the 12 KB parsing limit.")
     text = response.strip()
     fenced = re.fullmatch(r"\x60\x60\x60(?:json)?\s*(.*?)\s*\x60\x60\x60", text, re.DOTALL | re.IGNORECASE)
     if fenced:
@@ -18,7 +20,9 @@ def parse_ui_targets(response: str, width: int, height: int) -> list[dict[str, A
     try:
         payload = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise ValueError("Vision response was not valid JSON. Try analysing the screenshot again.") from exc
+        raise ValueError(
+            "Vision response was not valid JSON. Try analysing the screenshot again."
+        ) from exc
     elements = payload.get("elements") if isinstance(payload, dict) else None
     if not isinstance(elements, list):
         raise ValueError("Vision response must contain an elements array.")
