@@ -26,7 +26,8 @@ Speech transcription downloads the tiny Whisper model on first use. No microphon
 - **Chat & Voice:** conversation ID, local Ollama / configured OpenAI selector, explicit cloud consent checkbox, history loading, optional audio-file transcription, and local speech playback.
 - **Agent Workflows:** create a workflow from editable JSON, inspect its ID/status, explicitly approve it, and confirm each individual local Ollama step before execution.
 - **Memory:** search the local SQLite FTS index, optionally scoped to a conversation.
-- **Approved Tools:** load the allowlisted catalog, enter arguments as JSON, inspect the exact action in a confirmation dialog, and execute only after confirmation.\n- **Integrations:** inspect bridge readiness, enter the administrator token for the current session, list registered clients, register clients with a one-time secret dialog, and revoke selected clients after confirmation.
+- **Approved Tools:** load the allowlisted catalog, enter arguments as JSON, inspect the exact action in a confirmation dialog, and execute only after confirmation.
+- **Integrations:** inspect bridge readiness, enter the administrator token for the current session, list registered clients, register clients with a one-time secret dialog, and revoke selected clients after confirmation.
 
 HTTP requests run in Qt worker threads so the window remains responsive during model calls. The UI displays API errors instead of silently retrying through another provider.
 
@@ -42,7 +43,6 @@ HTTP requests run in Qt worker threads so the window remains responsive during m
 
 The existing API approval flags are application-level gates, not user authentication. Keep VYRON bound to loopback and use a trusted authenticated client before considering any network exposure.
 
-
 ## Integration manager
 
 The Integrations tab is a desktop client for the existing local bridge API. It does not enable the bridge or change its server-side security settings.
@@ -57,19 +57,24 @@ The Integrations tab is a desktop client for the existing local bridge API. It d
 
 Close the desktop app to clear the administrator token from its in-memory UI state. For best protection, do not use this feature on an untrusted desktop session.
 
+## Windows portable build and installer
 
-## Windows portable build
-
-A Windows-only PyInstaller build script creates a portable folder (not an MSI installer):
+The Windows build creates both a portable folder/ZIP and a per-user Inno Setup installer:
 
 ~~~powershell
+choco install innosetup --no-progress -y
 ./scripts/build_windows.ps1
 ~~~
 
-The script installs the optional `desktop` and `packaging` extras, builds `dist/VYRON-AI/VYRON-AI.exe`, and copies the example configuration and documentation beside it. Copy the **entire** `VYRON-AI` folder to a writable location before launching it. The bundled launcher uses that folder as its working directory, so the local `.env`, `data/`, and `logs/` paths stay together.
+Outputs:
+- `dist/VYRON-AI/` — portable application folder
+- `dist/VYRON-AI-windows-portable.zip` — portable ZIP (created by CI)
+- `dist/VYRON-AI-Setup.exe` — Windows installer
 
-For first-time setup, copy `.env.example` to `.env` and edit only the local settings you need. Keep cloud disabled unless you intentionally configure it. Ollama is still a separately installed local service and its model files are not bundled; optional voice models are also downloaded separately when first used.
+The installer uses a per-user install under `%LOCALAPPDATA%\Programs\VYRON AI`, creates a Start Menu shortcut, offers an optional desktop shortcut, and registers a normal Windows uninstaller. It does not require administrator rights. The installer does not remove the user's data on uninstall.
 
-GitHub Actions can build the same Windows portable ZIP manually from the Actions tab (workflow: `windows-desktop`) or when a `v*` tag is pushed. The artifact is temporary CI output, not an automatically published GitHub Release. This workflow currently builds Windows only; Linux users should use the Python/uv installation path above.
+On first launch, VYRON creates `%LOCALAPPDATA%\VYRON AI` and copies the bundled `.env.example` to `.env` only if the user has not already created a config. The SQLite database, workspace, and logs remain in this user-data folder, separate from the installed program. Upgrades therefore do not overwrite user settings or local memory.
 
-The portable build is unsigned and has not yet been packaged as an MSI/MSIX installer. Windows SmartScreen may display an unknown-publisher warning. Do not distribute the binary as a signed or installer-grade release until signing and clean-machine testing have been completed.
+The generated app icon is an original midnight-blue and teal VYRON monogram. Ollama and its model files are still installed separately and are not bundled. Optional voice models are downloaded separately when first used.
+
+GitHub Actions builds temporary installer and portable ZIP artifacts (14-day retention). The executable is not code-signed; Windows may show an unknown-publisher/SmartScreen warning. This is an installer package, not an MSI/MSIX package. Test on a clean Windows machine before treating it as a production release.
