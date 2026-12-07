@@ -30,8 +30,9 @@ fun AboutScreen(onBack: () -> Unit) {
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("BHUPENDRA'S AI", color = Color.White)
-                Text("A private, offline-first assistant project being built for on-device use.", color = Color(0xFFD4DDF0))
-                Text("Current stage: Android interface, local model asset management, integrity checks and device diagnostics.", color = Color(0xFFD4DDF0))
+                Text("B-One is the spoken assistant identity. Say “Hey B-One” while the chat screen is open to activate foreground voice listening.", color = Color(0xFFD4DDF0))
+                Text("Built as a private, offline-first personal assistant inspired by advanced fictional AI assistants.", color = Color(0xFFD4DDF0))
+                Text("Current stage: local model runtime, encrypted chat memory, offline voice input and safe Android actions are integrated; model and voice assets still need importing and real-device validation.", color = Color(0xFFD4DDF0))
             }
         }
         Card(
@@ -52,7 +53,7 @@ fun AboutScreen(onBack: () -> Unit) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("PRIVACY & BUILD STATUS", color = Color(0xFF70D6B2))
                 Text("This Android build does not request the INTERNET permission. Model import and integrity checks run locally.", color = Color(0xFFD4DDF0))
-                Text("On-device AI inference is not enabled yet. A compatible runtime and device-tested model are still required.", color = Color(0xFFFFD18A))
+                Text("The local runtime is integrated, but successful model inference, voice accuracy and performance still require testing on the target phone.", color = Color(0xFFFFD18A))
             }
         }
         Text("© 2026 BCR GROUP • EARLY BUILD", color = Color(0xFF8EA2C9))
