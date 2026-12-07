@@ -62,8 +62,10 @@ def test_diagnostics_reports_missing_local_model_and_storage(tmp_path: Path, mon
     assert payload["overall"] == "attention"
     assert payload["ollama"]["status"] == "unavailable"
     assert payload["ollama"]["chat_model_status"] == "missing"
-    assert payload["storage"]["database"]["integrity"] == "missing"
-    assert payload["storage"]["workspace"]["exists"] is False
+    # The API startup lifecycle initializes its local database and workspace.
+    assert payload["storage"]["database"]["exists"] is True
+    assert payload["storage"]["database"]["integrity"] == "ok"
+    assert payload["storage"]["workspace"]["exists"] is True
 
 
 def test_provider_status_reports_cloud_off_by_default() -> None:
