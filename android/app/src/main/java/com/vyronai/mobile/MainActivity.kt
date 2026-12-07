@@ -91,6 +91,7 @@ private fun VyronMobileShell(
     var history by remember { mutableStateOf<List<LocalConversation>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
+    var isHistoryLoading by remember { mutableStateOf(true) }
     var showHistory by remember { mutableStateOf(false) }
     var showDeleteAllConfirmation by remember { mutableStateOf(false) }
     var storageNotice by remember { mutableStateOf("Conversation history is stored only on this device.") }
@@ -147,6 +148,8 @@ private fun VyronMobileShell(
             }
         } catch (_: Exception) {
             storageNotice = "Saved history could not be opened. Existing encrypted files were left untouched."
+        } finally {
+            isHistoryLoading = false
         }
     }
 
@@ -303,7 +306,7 @@ private fun VyronMobileShell(
                     }
                 )
                 Button(
-                    enabled = draft.isNotBlank() && !isGenerating,
+                    enabled = draft.isNotBlank() && !isGenerating && !isHistoryLoading,
                     onClick = {
                         val prompt = draft.trim()
                         if (prompt.isNotEmpty()) {
@@ -342,7 +345,7 @@ private fun VyronMobileShell(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2D7D70))
-                ) { Text(if (isGenerating) "Working…" else "Send") }
+                ) { Text(if (isHistoryLoading) "Loading…" else if (isGenerating) "Working…" else "Send") }
             }
             Text(
                 "VYRON AI  •  A BCR GROUP PRODUCT  •  EARLY BUILD",
