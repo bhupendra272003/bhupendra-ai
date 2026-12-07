@@ -5,9 +5,9 @@
 
 ## Target and constraints
 
-The first target remains OPPO A16 with 4 GB RAM and 64 GB storage. The published India configuration identifies a MediaTek Helio G35 and ColorOS 11.1 based on Android 11. The actual OS version, free storage, ABI, available memory under load, and thermal behavior must be confirmed on the physical device before selecting a runtime or model.
+The first target remains OPPO A16 with 4 GB RAM and 64 GB storage. The user has confirmed that their physical phone is running Android 12. The exact ColorOS build, CPU ABI, current free internal storage, available memory under load, and thermal behavior still need to be verified on the device before selecting a runtime or model.
 
-The Android shell currently declares minSdk 26, compileSdk 35, and targetSdk 35. Android 11 is above the minimum API level, but API compatibility alone does not establish that a model will fit or perform acceptably.
+The Android shell currently declares minSdk 26, compileSdk 35, and targetSdk 35. Android 12 is above the minimum API level, but API compatibility alone does not establish that a model will fit or perform acceptably.
 
 ## Runtime candidates
 
