@@ -1,9 +1,12 @@
 package com.vyronai.mobile
 
 import android.app.ActivityManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.os.StatFs
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,6 +71,23 @@ private fun collectDiagnostics(context: Context): DeviceDiagnostics {
 private fun formatGiB(bytes: Long): String =
     String.format(Locale.US, "%.2f GiB", bytes / (1024.0 * 1024.0 * 1024.0))
 
+private fun buildShareableReport(info: DeviceDiagnostics): String = buildString {
+    appendLine("VYRON AI — DEVICE READINESS REPORT")
+    appendLine("BCR GROUP • Local diagnostic snapshot")
+    appendLine("Android version: ${info.androidVersion}")
+    appendLine("Android API: ${info.apiLevel}")
+    appendLine("Supported ABIs: ${info.abis}")
+    appendLine("Primary ABI: ${info.runtimeProfile.abi.ifBlank { "Unknown" }}")
+    appendLine("Available RAM: ${formatGiB(info.availableRamBytes)}")
+    appendLine("Total RAM: ${formatGiB(info.totalRamBytes)}")
+    appendLine("Low-RAM device flag: ${if (info.lowRamDevice) "Yes" else "No"}")
+    appendLine("Available app-data storage: ${formatGiB(info.availableStorageBytes)}")
+    appendLine("App-data partition total: ${formatGiB(info.totalStorageBytes)}")
+    appendLine()
+    appendLine("No serial number, account ID, location, contacts, or network data is included.")
+    appendLine("This snapshot does not prove that a specific AI model is compatible.")
+}
+
 @Composable
 fun DeviceDiagnosticsScreen(context: Context, onBack: () -> Unit) {
     var diagnostics by remember { mutableStateOf<DeviceDiagnostics?>(null) }
@@ -95,6 +115,17 @@ fun DeviceDiagnosticsScreen(context: Context, onBack: () -> Unit) {
         if (info == null) {
             Text("Reading device information…", color = Color.White)
         } else {
+            Button(
+                onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(
+                        ClipData.newPlainText("VYRON AI device readiness report", buildShareableReport(info))
+                    )
+                    Toast.makeText(context, "Device report copied. Paste it here when ready.", Toast.LENGTH_LONG).show()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Copy device report") }
+
             DiagnosticCard("RUNTIME DEVICE PROFILE", listOf(
                 "Profile capture: successful",
                 "Android API: ${info.runtimeProfile.androidApiLevel}",
