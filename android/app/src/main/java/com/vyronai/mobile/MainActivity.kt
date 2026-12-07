@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,14 +80,13 @@ private fun VyronMobileShell(onOpenModels: () -> Unit, onOpenDiagnostics: () -> 
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(
-                        modifier = Modifier.size(54.dp).background(Color(0xFFD9B875), CircleShape).padding(3.dp)
-                            .background(Color(0xFF0B1020), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("BCR", color = Color(0xFFF1E4C4), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Image(
+                        painter = painterResource(id = R.drawable.bcr_group_logo),
+                        contentDescription = "BCR Group crowned shield and twin-lion logo",
+                        modifier = Modifier.size(width = 112.dp, height = 90.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("VYRON AI", color = Color(0xFFF4F7FF), fontSize = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         Text("A BCR GROUP PRODUCT", color = Color(0xFFD9B875), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                         Text("PRIVATE • OFFLINE-FIRST AI ASSISTANT", color = Color(0xFF8EA2C9), fontSize = 9.sp, letterSpacing = 1.sp)
