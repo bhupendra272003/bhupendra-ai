@@ -20,7 +20,7 @@ The computer extra installs PyAutoGUI and Pillow. Availability and screenshot su
 6. Review the confirmation dialog. After approval, VYRON waits three seconds so you can switch to the intended target window.
 7. The single action executes and the controls disarm. A fresh screenshot is required for the next action.
 
-Screenshots expire for action approval after 30 seconds. Click coordinates must be within the captured screen. Text entry is limited to 500 characters per action. PyAutoGUI's fail-safe is enabled; moving the pointer to the primary screen's upper-left corner can abort an action before it is sent.
+Screenshots expire for action approval after 30 seconds. Click coordinates must be within the captured screen. Text entry is limited to 200 printable ASCII characters per action. PyAutoGUI's fail-safe is enabled; moving the pointer to the primary screen's upper-left corner can abort an action before it is sent.
 
 ## Emergency stop
 
