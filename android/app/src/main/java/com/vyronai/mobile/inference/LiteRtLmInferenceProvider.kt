@@ -1,0 +1,101 @@
+package com.vyronai.mobile.inference
+
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Conversation
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import java.io.File
+import java.util.concurrent.Executors
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.withContext
+
+/**
+ * CPU-first, fully local LiteRT-LM adapter.
+ *
+ * The caller must pass a model file that has already passed integrity and
+ * compatibility preflight. This adapter never downloads models or calls a server.
+ */
+class LiteRtLmInferenceProvider(
+    private val modelFile: File,
+    private val cacheDirectory: File,
+    private val systemInstruction: String = "You are VYRON AI, a helpful on-device assistant."
+) : InferenceProvider, AutoCloseable {
+    private val executor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "vyron-litertlm").apply { isDaemon = true }
+    }
+    private val dispatcher = executor.asCoroutineDispatcher()
+    private var engine: Engine? = null
+    private var conversation: Conversation? = null
+    @Volatile private var closed = false
+
+    override suspend fun generateReply(prompt: String): InferenceResult {
+        if (prompt.isBlank()) return InferenceResult.Success("")
+        if (closed) return InferenceResult.ModelNotReady
+        return withContext(dispatcher) {
+            if (closed || !modelFile.isFile || modelFile.length() <= 0L) {
+                return@withContext InferenceResult.ModelNotReady
+            }
+            try {
+                if (conversation == null) initialize()
+                val output = StringBuilder()
+                checkNotNull(conversation).sendMessageAsync(prompt).collect { chunk ->
+                    output.append(chunk.toString())
+                }
+                val reply = output.toString().trim()
+                if (reply.isEmpty()) InferenceResult.InsufficientResources
+                else InferenceResult.Success(reply)
+            } catch (_: Exception) {
+                InferenceResult.InsufficientResources
+            }
+        }
+    }
+
+    private fun initialize() {
+        check(!closed) { "Inference provider is closed." }
+        if (!cacheDirectory.exists() && !cacheDirectory.mkdirs()) {
+            error("Unable to create the private inference cache.")
+        }
+        val candidate = Engine(
+            EngineConfig(
+                modelPath = modelFile.absolutePath,
+                backend = Backend.CPU(),
+                cacheDir = cacheDirectory.absolutePath
+            )
+        )
+        // Do not retain or close an Engine whose initialize() failed.
+        candidate.initialize()
+        engine = candidate
+        try {
+            conversation = candidate.createConversation(
+                ConversationConfig(systemInstruction = Contents.of(systemInstruction))
+            )
+        } catch (error: Exception) {
+            engine = null
+            candidate.close()
+            throw error
+        }
+    }
+
+    /**
+     * Queues cleanup behind any active generation so native objects are never
+     * closed while a token stream is using them. Call from a lifecycle owner.
+     */
+    override fun close() {
+        if (closed) return
+        closed = true
+        try {
+            executor.submit {
+                conversation?.close()
+                conversation = null
+                engine?.close()
+                engine = null
+            }.get()
+        } finally {
+            dispatcher.close()
+            executor.shutdown()
+        }
+    }
+}
