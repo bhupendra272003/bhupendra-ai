@@ -8,18 +8,22 @@ import org.vosk.android.SpeechService
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.Locale
 
 /** Foreground-screen, microphone-permission-gated offline Vosk session. */
 class OfflineVoiceSession(
     private val modelPath: String,
     private val onStatus: (String) -> Unit,
     private val onPartial: (String) -> Unit,
-    private val onFinal: (String) -> Unit
+    private val onFinal: (String) -> Unit,
+    private val wakeWordMode: Boolean = false,
+    private val onWakeWord: () -> Unit = {}
 ) : AutoCloseable {
     private val executor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "vyron-offline-speech").apply { isDaemon = true }
     }
     private val closed = AtomicBoolean(false)
+    private val wakeTriggered = AtomicBoolean(false)
     @Volatile private var model: Model? = null
     @Volatile private var recognizer: Recognizer? = null
     @Volatile private var speechService: SpeechService? = null
@@ -47,11 +51,11 @@ class OfflineVoiceSession(
                     }
 
                     override fun onResult(hypothesis: String) {
-                        parseText(hypothesis)?.takeIf { it.isNotBlank() }?.let(onFinal)
+                        handleFinal(hypothesis)
                     }
 
                     override fun onFinalResult(hypothesis: String) {
-                        parseText(hypothesis)?.takeIf { it.isNotBlank() }?.let(onFinal)
+                        handleFinal(hypothesis)
                     }
 
                     override fun onError(exception: Exception) {
@@ -79,6 +83,18 @@ class OfflineVoiceSession(
         }
         speechService = null
         onStatus("Microphone stopped.")
+    }
+
+    private fun handleFinal(json: String) {
+        val text = parseText(json)?.takeIf { it.isNotBlank() } ?: return
+        if (!wakeWordMode) {
+            onFinal(text)
+            return
+        }
+        val normalized = text.lowercase(Locale.ROOT)
+        if ((normalized.contains("hey vyron") || normalized.contains("hey vieron")) &&
+            wakeTriggered.compareAndSet(false, true)
+        ) onWakeWord()
     }
 
     private fun parseText(json: String): String? = try {
