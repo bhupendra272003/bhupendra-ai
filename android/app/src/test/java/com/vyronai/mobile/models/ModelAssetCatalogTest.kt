@@ -42,7 +42,7 @@ class ModelAssetCatalogTest {
             val catalog = ModelAssetCatalog(root)
             assertEquals(ModelAssetVerification.VERIFIED, catalog.verify(imported.metadata))
 
-            imported.modelFile.writeBytes("tampered fixture".toByteArray())
+            imported.modelFile.writeBytes("tamper!!! fixture".toByteArray())
             assertEquals(bytes.size, imported.modelFile.length())
             assertEquals(ModelAssetVerification.HASH_MISMATCH, catalog.verify(imported.metadata))
         } finally { root.deleteRecursively() }
