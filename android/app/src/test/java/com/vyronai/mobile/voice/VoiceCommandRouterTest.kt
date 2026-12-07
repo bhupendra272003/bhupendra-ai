@@ -1,0 +1,33 @@
+package com.vyronai.mobile.voice
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class VoiceCommandRouterTest {
+    @Test fun parsesSafeSystemActions() {
+        assertEquals(VoiceCommand.OpenSettings, VoiceCommandRouter.parse("open settings"))
+        assertEquals(VoiceCommand.OpenWifiSettings, VoiceCommandRouter.parse("open Wi-Fi settings"))
+        assertEquals(VoiceCommand.OpenBluetoothSettings, VoiceCommandRouter.parse("turn on bluetooth"))
+        assertEquals(VoiceCommand.OpenCamera, VoiceCommandRouter.parse("take a photo"))
+    }
+
+    @Test fun parsesTimersWithUnitConversionAndBounds() {
+        assertEquals(VoiceCommand.SetTimer(300), VoiceCommandRouter.parse("set timer for 5 minutes"))
+        assertEquals(VoiceCommand.SetTimer(90), VoiceCommandRouter.parse("timer for 90 seconds"))
+        assertEquals(VoiceCommand.SetTimer(3600), VoiceCommandRouter.parse("set timer for 1 hour"))
+        assertNull(VoiceCommandRouter.parse("set timer for 0 seconds"))
+        assertNull(VoiceCommandRouter.parse("set timer for 25 hours"))
+    }
+
+    @Test fun dialCommandOnlyOpensDiallerWithDigits() {
+        assertEquals(VoiceCommand.DialNumber("9876543210"), VoiceCommandRouter.parse("call 98765 43210"))
+        assertNull(VoiceCommandRouter.parse("call emergency services"))
+        assertNull(VoiceCommandRouter.parse("call 123"))
+    }
+
+    @Test fun unknownOrAmbiguousCommandsStayInChat() {
+        assertNull(VoiceCommandRouter.parse("turn off all security"))
+        assertNull(VoiceCommandRouter.parse("send money to Rahul"))
+    }
+}
