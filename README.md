@@ -19,6 +19,7 @@ VYRON AI is an independent project and is not part of the VyronOS source tree. F
 - Permissioned tool catalog with explicit approval on every execution
 - Workspace-scoped file listing, UTF-8 text reading, and safe new-file creation
 - SQLite audit trail for approved, rejected, and denied tool attempts
+- Optional local voice transcription (faster-whisper CPU) and speech output (installed OS voices)
 - Cloud disabled by default; no automatic local-to-cloud fallback
 - Environment-based configuration and loopback-only default binding
 - Windows PowerShell and Ubuntu setup scripts
@@ -30,6 +31,7 @@ VYRON AI is an independent project and is not part of the VyronOS source tree. F
 - [uv](https://docs.astral.sh/uv/)
 - Optional: [Ollama](https://ollama.com/) running locally with the configured model pulled
 - Optional cloud: an OpenAI API key, configured locally and never committed
+- Optional voice: install with `uv sync --extra voice`; the first transcription downloads the chosen local Whisper model
 
 ## Setup — Windows PowerShell
 
@@ -52,6 +54,18 @@ uv run uvicorn vyron.api.app:app --host 127.0.0.1 --port 8765 --reload
 ```
 
 Open `http://127.0.0.1:8765/health`, `/api/v1/providers`, or `/docs`.
+
+## Local voice
+
+Install the optional voice dependencies with `uv sync --extra voice`. Then use:
+
+```powershell
+uv run vyron voice-transcribe .\recording.wav --model tiny
+uv run vyron voice-voices
+uv run vyron voice-speak "Hello, I am VYRON AI." --rate 175
+```
+
+Voice runs locally: Whisper transcription uses CPU/int8 and pyttsx3 uses installed system voices. No microphone is opened automatically, no background listening is performed, and there is no cloud speech fallback. Audio files are limited to 25 MiB and are not copied into VYRON's database. See [docs/LOCAL_VOICE.md](docs/LOCAL_VOICE.md).
 
 ## Memory API
 
@@ -99,7 +113,7 @@ Cloud requests require per-request consent, cloud enabled in local configuration
 4. Permissioned tool execution — foundation complete
 5. Supervised agent workflows — foundation complete
 6. Local Ollama specialist execution — foundation complete (one approved step per call)
-7. Voice engine
+7. Local voice engine — implementation in progress
 8. Desktop interface
 9. Vision and computer interaction
 10. Optional VyronOS integration bridge
