@@ -72,8 +72,11 @@ object ModelRuntimeManifestParser {
         val storage = values.getValue("required_free_storage_bytes").toLongOrNull()
             ?: return invalid("required_free_storage_bytes must be an integer.")
         val maximumBytes = 64L * 1024L * 1024L * 1024L
-        if (ram !in 1..maximumBytes || storage !in 1..maximumBytes) {
-            return invalid("RAM and storage requirements must be between 1 byte and 64 GiB.")
+        // Zero explicitly means the model publisher did not declare this limit.
+        // In that case the app does not invent a hardware requirement; native model
+        // initialization remains the final compatibility and memory check.
+        if (ram !in 0..maximumBytes || storage !in 0..maximumBytes) {
+            return invalid("RAM and storage requirements must be between 0 and 64 GiB.")
         }
 
         return ModelRuntimeManifestParseResult.Valid(
