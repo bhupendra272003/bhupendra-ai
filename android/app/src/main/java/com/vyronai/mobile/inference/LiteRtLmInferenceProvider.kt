@@ -42,7 +42,7 @@ class LiteRtLmInferenceProvider(
             try {
                 if (conversation == null) initialize()
                 val output = StringBuilder()
-                checkNotNull(conversation).sendMessageAsync(prompt).collect { chunk ->
+                checkNotNull(conversation).sendMessageStream(prompt).collect { chunk ->
                     output.append(chunk.toString())
                 }
                 val reply = output.toString().trim()
