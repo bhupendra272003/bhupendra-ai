@@ -9,6 +9,8 @@ uv sync --extra desktop
 uv run vyron desktop
 ~~~
 
+The installed environment also exposes `uv run vyron-desktop` as a direct desktop entry point.
+
 On Ubuntu, install the same optional extra in the project's Python environment. The launcher checks for an existing API at http://127.0.0.1:<VYRON_PORT>/health. If one is not running, it starts the API in a background thread bound only to 127.0.0.1. Closing the desktop app stops an API process it started itself; an API that was already running is left alone.
 
 To enable the Chat & Voice tab's local speech actions, install the voice extra separately:
@@ -54,3 +56,20 @@ The Integrations tab is a desktop client for the existing local bridge API. It d
 - The bridge remains disabled by default, loopback-only, and read-only. The desktop manager adds no remote commands or automatic client heartbeat service.
 
 Close the desktop app to clear the administrator token from its in-memory UI state. For best protection, do not use this feature on an untrusted desktop session.
+
+
+## Windows portable build
+
+A Windows-only PyInstaller build script creates a portable folder (not an MSI installer):
+
+~~~powershell
+./scripts/build_windows.ps1
+~~~
+
+The script installs the optional `desktop` and `packaging` extras, builds `dist/VYRON-AI/VYRON-AI.exe`, and copies the example configuration and documentation beside it. Copy the **entire** `VYRON-AI` folder to a writable location before launching it. The bundled launcher uses that folder as its working directory, so the local `.env`, `data/`, and `logs/` paths stay together.
+
+For first-time setup, copy `.env.example` to `.env` and edit only the local settings you need. Keep cloud disabled unless you intentionally configure it. Ollama is still a separately installed local service and its model files are not bundled; optional voice models are also downloaded separately when first used.
+
+GitHub Actions can build the same Windows portable ZIP manually from the Actions tab (workflow: `windows-desktop`) or when a `v*` tag is pushed. The artifact is temporary CI output, not an automatically published GitHub Release. This workflow currently builds Windows only; Linux users should use the Python/uv installation path above.
+
+The portable build is unsigned and has not yet been packaged as an MSI/MSIX installer. Windows SmartScreen may display an unknown-publisher warning. Do not distribute the binary as a signed or installer-grade release until signing and clean-machine testing have been completed.
