@@ -254,6 +254,8 @@ class MainWindow(QMainWindow):
 
     def _refresh_diagnostics(self) -> None:
         self.diagnostics_summary.setText("Checking local API, Ollama and storage readiness…")
+        self.diagnostics_copy_button.setEnabled(False)
+        self.diagnostics_save_button.setEnabled(False)
         self._run(
             self.client.get,
             "/api/v1/diagnostics",
