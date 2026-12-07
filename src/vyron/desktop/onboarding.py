@@ -35,7 +35,7 @@ def validate_local_ollama_url(base_url: str) -> str:
 def parse_ollama_models(payload: object) -> list[str]:
     """Extract validated model names from Ollama's /api/tags response."""
     if not isinstance(payload, dict) or not isinstance(payload.get("models"), list):
-        raise ValueError("Ollama returned an unexpected model-list response.")
+        raise TypeError("Ollama returned an unexpected model-list response.")
     names: list[str] = []
     for item in payload["models"]:
         if isinstance(item, dict):
@@ -54,13 +54,13 @@ def inspect_ollama(base_url: str, timeout: float = 3.0) -> dict[str, object]:
             version_response.raise_for_status()
             version_data = version_response.json()
             if not isinstance(version_data, dict):
-                raise ValueError("Ollama returned an unexpected version response.")
+                raise TypeError("Ollama returned an unexpected version response.")
             tags_response = client.get(f"{local_url}/api/tags")
             tags_response.raise_for_status()
             models = parse_ollama_models(tags_response.json())
         return {"ok": True, "base_url": local_url, "version": str(version_data.get("version", "unknown")),
                 "models": models, "error": ""}
-    except (httpx.HTTPError, ValueError) as exc:
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
         return {"ok": False, "base_url": base_url, "version": "", "models": [], "error": str(exc)}
 
 
