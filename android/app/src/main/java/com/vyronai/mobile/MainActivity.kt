@@ -366,8 +366,6 @@ private fun VyronMobileShell(
                                     provider.generateReply(prompt)
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
                                 } catch (_: Exception) {
                                     InferenceResult.RuntimeFailure
                                 }
