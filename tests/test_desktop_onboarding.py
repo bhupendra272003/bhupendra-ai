@@ -38,7 +38,7 @@ def test_parse_ollama_models_filters_invalid_and_duplicate_names() -> None:
 
 
 def test_parse_ollama_models_rejects_invalid_payload() -> None:
-    with pytest.raises(ValueError, match="unexpected model-list"):
+    with pytest.raises(TypeError, match="unexpected model-list"):
         parse_ollama_models({"items": []})
 
 
