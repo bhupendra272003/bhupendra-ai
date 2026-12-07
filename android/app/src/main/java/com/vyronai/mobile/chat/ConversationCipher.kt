@@ -53,6 +53,8 @@ class AesGcmConversationCipher(
         return EncryptedConversationPayload(cipher.iv, cipher.doFinal(plaintext))
     }
 
+    fun destroyKey() = keyProvider.deleteKey()
+
     fun decrypt(
         nonce: ByteArray,
         ciphertext: ByteArray,
