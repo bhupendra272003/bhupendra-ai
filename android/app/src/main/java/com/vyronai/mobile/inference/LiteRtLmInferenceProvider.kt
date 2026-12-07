@@ -42,8 +42,8 @@ class LiteRtLmInferenceProvider(
             try {
                 if (conversation == null) initialize()
                 val output = StringBuilder()
-                // LiteRT-LM 0.19.x exposes the non-deprecated Flow API as sendMessageStream(text).
-                checkNotNull(conversation).sendMessageStream(prompt).collect { chunk ->
+                // The published 0.19.1 Android artifact still exposes the Flow overload as sendMessageAsync(text).
+                checkNotNull(conversation).sendMessageAsync(prompt).collect { chunk ->
                     output.append(chunk.toString())
                 }
                 val reply = output.toString().trim()
