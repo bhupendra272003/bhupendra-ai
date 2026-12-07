@@ -9,7 +9,7 @@ import org.junit.Test
 class LiteRtLmInferenceProviderTest {
     @Test
     fun missingModelReturnsModelNotReadyWithoutStartingNativeRuntime() = runBlocking {
-        val root = createTempDir(prefix = "vyron-m40-")
+        val root = Files.createTempDirectory("vyron-m40-").toFile()
         val provider = LiteRtLmInferenceProvider(
             modelFile = File(root, "missing.litertlm"),
             cacheDirectory = File(root, "cache")
