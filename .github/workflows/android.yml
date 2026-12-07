@@ -6,7 +6,7 @@ on:
       - "android/**"
       - ".github/workflows/android.yml"
   push:
-    branches: [main, develop]
+    branches: [main, develop, "feature/android-native-shell"]
     paths:
       - "android/**"
       - ".github/workflows/android.yml"
