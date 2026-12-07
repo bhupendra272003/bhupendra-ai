@@ -64,10 +64,45 @@ import com.vyronai.mobile.chat.LocalMessageRole
 private data class ChatMessage(val id: String, val text: String, val fromUser: Boolean, val createdAtEpochMs: Long)
 
 class MainActivity : ComponentActivity() {
+    private var activeRuntimeProvider: AutoCloseable? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { var showModels by remember { mutableStateOf(false) }; var showDiagnostics by remember { mutableStateOf(false) }; var showAbout by remember { mutableStateOf(false) }; when { showModels -> ModelManagerScreen(applicationContext) { showModels = false }; showDiagnostics -> DeviceDiagnosticsScreen(applicationContext) { showDiagnostics = false }; showAbout -> AboutScreen { showAbout = false }; else -> VyronMobileShell(onOpenModels = { showModels = true }, onOpenDiagnostics = { showDiagnostics = true }, onOpenAbout = { showAbout = true }) } } }
+        setContent {
+            MaterialTheme {
+                var showModels by remember { mutableStateOf(false) }
+                var showDiagnostics by remember { mutableStateOf(false) }
+                var showAbout by remember { mutableStateOf(false) }
+                var inferenceProvider by remember { mutableStateOf<InferenceProvider>(UnavailableInferenceProvider()) }
+                when {
+                    showModels -> ModelManagerScreen(
+                        context = applicationContext,
+                        onBack = { showModels = false },
+                        onProviderActivated = { activated ->
+                            activeRuntimeProvider?.close()
+                            activeRuntimeProvider = activated as? AutoCloseable
+                            inferenceProvider = activated
+                            showModels = false
+                        }
+                    )
+                    showDiagnostics -> DeviceDiagnosticsScreen(applicationContext) { showDiagnostics = false }
+                    showAbout -> AboutScreen { showAbout = false }
+                    else -> VyronMobileShell(
+                        onOpenModels = { showModels = true },
+                        onOpenDiagnostics = { showDiagnostics = true },
+                        onOpenAbout = { showAbout = true },
+                        provider = inferenceProvider
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        activeRuntimeProvider?.close()
+        activeRuntimeProvider = null
+        super.onDestroy()
     }
 }
 
@@ -267,7 +302,14 @@ private fun VyronMobileShell(
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17233B)), shape = RoundedCornerShape(16.dp)) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("OFFLINE APP SHELL", color = Color(0xFF70D6B2), fontWeight = FontWeight.Bold)
-                    Text("No network permission is declared. AI model: not installed. This build tests the native interface and local history.", color = Color(0xFFD4DDF0), fontSize = 12.sp)
+                    Text(
+                        if (provider is com.vyronai.mobile.inference.LiteRtLmInferenceProvider)
+                            "Local LiteRT-LM provider activated. First response will attempt native model initialization. No network fallback."
+                        else
+                            "No inference model is active. Import a compatible model and manifest in Models. No network fallback.",
+                        color = Color(0xFFD4DDF0),
+                        fontSize = 12.sp
+                    )
                     Text(storageNotice, color = Color(0xFFD9B875), fontSize = 11.sp)
                 }
             }
