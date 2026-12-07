@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import base64
 import json
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QMessageBox,
+    QPixmap,
     QPlainTextEdit,
     QPushButton,
     QTabWidget,
@@ -56,6 +58,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("Connecting to local VYRON API…")
         self._build_chat_tab()
         self._build_vision_tab()
+        self._build_computer_tab()
         self._build_workflow_tab()
         self._build_memory_tab()
         self._build_tools_tab()
@@ -286,6 +289,177 @@ class MainWindow(QMainWindow):
                 f"Model: {data.get('model', 'local')}\\n\\n{data.get('analysis', '')}"
             ),
         )
+
+    def _build_computer_tab(self) -> None:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(QLabel(
+            "On-demand screenshot preview and individually approved single actions. "
+            "No background capture, macros, key combinations, or autonomous actions."
+        ))
+        self.computer_preview = QLabel("No screenshot captured. Press Capture screen when ready.")
+        self.computer_preview.setMinimumHeight(260)
+        self.computer_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.computer_preview.setStyleSheet("background: #080d18; border: 1px solid #2a3852; border-radius: 8px;")
+        layout.addWidget(self.computer_preview, 1)
+        capture_row = QHBoxLayout()
+        capture = QPushButton("Capture screen once")
+        capture.clicked.connect(self._capture_computer_screen)
+        self.computer_dimensions = QLabel("No capture")
+        capture_row.addWidget(capture)
+        capture_row.addWidget(self.computer_dimensions)
+        layout.addLayout(capture_row)
+        self.computer_arm = QCheckBox("Enable one-action-at-a-time controls")
+        self.computer_arm.toggled.connect(self._set_computer_armed)
+        layout.addWidget(self.computer_arm)
+        click_form = QFormLayout()
+        self.computer_x = QLineEdit("0")
+        self.computer_y = QLineEdit("0")
+        click_form.addRow("Screenshot X coordinate", self.computer_x)
+        click_form.addRow("Screenshot Y coordinate", self.computer_y)
+        layout.addLayout(click_form)
+        self.computer_click_button = QPushButton("Review and click coordinate")
+        self.computer_click_button.clicked.connect(self._request_computer_click)
+        layout.addWidget(self.computer_click_button)
+        self.computer_text = QLineEdit()
+        self.computer_text.setPlaceholderText("Text to type (maximum 200 printable ASCII characters)")
+        layout.addWidget(self.computer_text)
+        self.computer_type_button = QPushButton("Review and type into focused control")
+        self.computer_type_button.clicked.connect(self._request_computer_typing)
+        layout.addWidget(self.computer_type_button)
+        self.computer_stop_button = QPushButton("Emergency stop · disarm and clear capture")
+        self.computer_stop_button.clicked.connect(self._computer_emergency_stop)
+        self.computer_stop_button.setStyleSheet("background: #7a2937;")
+        layout.addWidget(self.computer_stop_button)
+        self.computer_status = QLabel("Disarmed. Capture is on-demand; actions are disabled.")
+        layout.addWidget(self.computer_status)
+        self.computer_click_button.setEnabled(False)
+        self.computer_type_button.setEnabled(False)
+        self._computer_capture = None
+        self._computer_capture_at = None
+        self._computer_pending = None
+        self._computer_timer = QTimer(self)
+        self._computer_timer.setSingleShot(True)
+        self._computer_timer.timeout.connect(self._execute_computer_action)
+        self.tabs.addTab(page, "Computer Control")
+
+    def _set_computer_armed(self, armed: bool) -> None:
+        self.computer_click_button.setEnabled(armed)
+        self.computer_type_button.setEnabled(armed)
+        self.computer_status.setText(
+            "ARMED for one explicitly confirmed action. Capture a fresh screenshot first."
+            if armed else "Disarmed. Capture is on-demand; actions are disabled."
+        )
+
+    def _capture_computer_screen(self) -> None:
+        try:
+            from vyron.desktop.computer import capture_screen
+            capture = capture_screen()
+        except Exception as exc:  # noqa: BLE001 - show optional dependency and OS errors
+            QMessageBox.warning(self, "Screen capture unavailable", str(exc))
+            return
+        self._computer_capture = capture
+        self._computer_capture_at = time.monotonic()
+        pixmap = QPixmap()
+        if not pixmap.loadFromData(capture.png_bytes, "PNG"):
+            self._computer_capture = None
+            self._computer_capture_at = None
+            QMessageBox.warning(self, "Screen capture failed", "Could not display the captured image.")
+            return
+        self.computer_preview.setPixmap(pixmap.scaled(
+            self.computer_preview.size(), Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        ))
+        self.computer_dimensions.setText(f"{capture.width} × {capture.height} · fresh for 30 seconds")
+        self.computer_status.setText("Screenshot is held in memory only. Review it before approving an action.")
+
+    def _request_computer_click(self) -> None:
+        if not self._computer_ready():
+            return
+        try:
+            from vyron.desktop.computer import validate_click
+            x, y = validate_click(
+                int(self.computer_x.text()), int(self.computer_y.text()),
+                self._computer_capture.width, self._computer_capture.height,
+            )
+        except (ValueError, TypeError) as exc:
+            QMessageBox.warning(self, "Invalid click target", str(exc))
+            return
+        answer = QMessageBox.question(
+            self, "Confirm one click",
+            f"VYRON will click once at screen coordinate ({x}, {y}).\\n\\n"
+            "After approval, there is a 3-second delay so you can switch to the target window. Continue?",
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self._computer_pending = ("click", x, y)
+            self._computer_timer.start(3000)
+            self.computer_status.setText("Click approved. Switch to the intended window now…")
+
+    def _request_computer_typing(self) -> None:
+        if not self._computer_ready():
+            return
+        try:
+            from vyron.desktop.computer import validate_text
+            text = validate_text(self.computer_text.text())
+        except ValueError as exc:
+            QMessageBox.warning(self, "Invalid text", str(exc))
+            return
+        answer = QMessageBox.question(
+            self, "Confirm exact text entry",
+            "VYRON will type exactly this text into the currently focused control:\\n\\n"
+            f"{text}\\n\\nAfter approval, there is a 3-second delay to switch to the target window. Continue?",
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self._computer_pending = ("type", text)
+            self._computer_timer.start(3000)
+            self.computer_status.setText("Typing approved. Focus the intended input field now…")
+
+    def _computer_ready(self) -> bool:
+        if not self.computer_arm.isChecked():
+            QMessageBox.warning(self, "Controls disarmed", "Enable the one-action controls first.")
+            return False
+        if self._computer_capture is None or self._computer_capture_at is None:
+            QMessageBox.warning(self, "Capture required", "Capture a fresh screenshot before an action.")
+            return False
+        if time.monotonic() - self._computer_capture_at > 30:
+            QMessageBox.warning(self, "Screenshot expired", "Capture a new screenshot before an action.")
+            return False
+        return True
+
+    def _execute_computer_action(self) -> None:
+        pending = self._computer_pending
+        self._computer_pending = None
+        if pending is None or not self.computer_arm.isChecked() or not self._computer_ready():
+            return
+        try:
+            from vyron.desktop.computer import click_screen, type_into_focused_control
+            if pending[0] == "click":
+                click_screen(pending[1], pending[2], self._computer_capture.width, self._computer_capture.height)
+                outcome = f"One click sent to ({pending[1]}, {pending[2]})."
+            else:
+                type_into_focused_control(pending[1])
+                outcome = f"Typed {len(pending[1])} characters into the focused control."
+            self.computer_status.setText(outcome + " Controls disarmed; capture a new screenshot for the next action.")
+        except Exception as exc:  # noqa: BLE001 - surface OS automation failures
+            QMessageBox.warning(self, "Computer action failed", str(exc))
+            self.computer_status.setText("Action failed. Controls disarmed.")
+        finally:
+            self.computer_arm.setChecked(False)
+            self._computer_capture = None
+            self._computer_capture_at = None
+            self.computer_preview.setText("Capture cleared. Take a fresh screenshot before another action.")
+            self.computer_dimensions.setText("No capture")
+
+    def _computer_emergency_stop(self) -> None:
+        self._computer_timer.stop()
+        self._computer_pending = None
+        self.computer_arm.setChecked(False)
+        self._computer_capture = None
+        self._computer_capture_at = None
+        self.computer_preview.clear()
+        self.computer_preview.setText("Emergency stop: capture cleared and controls disarmed.")
+        self.computer_dimensions.setText("No capture")
+        self.computer_status.setText("STOPPED. No pending action will be executed.")
 
     def _build_workflow_tab(self) -> None:
         page = QWidget()
