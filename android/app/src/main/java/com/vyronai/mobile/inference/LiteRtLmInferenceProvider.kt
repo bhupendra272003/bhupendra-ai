@@ -42,7 +42,8 @@ class LiteRtLmInferenceProvider(
             try {
                 if (conversation == null) initialize()
                 val output = StringBuilder()
-                checkNotNull(conversation).sendMessageStream(prompt).collect { chunk ->
+                // LiteRT-LM Android 0.18.0 exposes the Flow API as sendMessageAsync(text).
+                checkNotNull(conversation).sendMessageAsync(prompt).collect { chunk ->
                     output.append(chunk.toString())
                 }
                 val reply = output.toString().trim()
