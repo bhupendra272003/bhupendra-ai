@@ -20,23 +20,25 @@ class ModelAssetCatalog(private val modelsDirectory: File) {
         return target.deleteRecursively()
     }
 
-    private fun readMetadata(directory: File): ModelAssetMetadata? = try {
-        val metadataFile = File(directory, "metadata.properties")
-        val modelFile = File(directory, "model.bin")
-        if (!metadataFile.isFile || !modelFile.isFile) return null
-        val properties = Properties()
-        metadataFile.inputStream().buffered().use { properties.load(it) }
-        val id = properties.getProperty("id") ?: return null
-        if (id != directory.name || !UUID_PATTERN.matches(id)) return null
-        val size = properties.getProperty("size_bytes")?.toLongOrNull() ?: return null
-        val digest = properties.getProperty("sha256") ?: return null
-        val installedAt = properties.getProperty("installed_at_epoch_millis")?.toLongOrNull() ?: return null
-        if (size <= 0 || modelFile.length() != size || !SHA256_PATTERN.matches(digest)) return null
-        ModelAssetMetadata(
-            id, properties.getProperty("display_name") ?: "Imported model",
-            size, digest, installedAt, properties.getProperty("status") ?: "UNKNOWN"
-        )
-    } catch (_: Exception) { null }
+    private fun readMetadata(directory: File): ModelAssetMetadata? {
+        return try {
+            val metadataFile = File(directory, "metadata.properties")
+            val modelFile = File(directory, "model.bin")
+            if (!metadataFile.isFile || !modelFile.isFile) return null
+            val properties = Properties()
+            metadataFile.inputStream().buffered().use { properties.load(it) }
+            val id = properties.getProperty("id") ?: return null
+            if (id != directory.name || !UUID_PATTERN.matches(id)) return null
+            val size = properties.getProperty("size_bytes")?.toLongOrNull() ?: return null
+            val digest = properties.getProperty("sha256") ?: return null
+            val installedAt = properties.getProperty("installed_at_epoch_millis")?.toLongOrNull() ?: return null
+            if (size <= 0 || modelFile.length() != size || !SHA256_PATTERN.matches(digest)) return null
+            ModelAssetMetadata(
+                id, properties.getProperty("display_name") ?: "Imported model",
+                size, digest, installedAt, properties.getProperty("status") ?: "UNKNOWN"
+            )
+        } catch (_: Exception) { null }
+    }
 
     private companion object {
         val UUID_PATTERN = Regex("^[a-f0-9-]{36}$")
