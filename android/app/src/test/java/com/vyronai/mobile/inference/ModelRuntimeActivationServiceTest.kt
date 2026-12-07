@@ -6,6 +6,7 @@ import com.vyronai.mobile.runtime.RuntimeDeviceMetrics
 import com.vyronai.mobile.runtime.RuntimeDeviceMetricsSource
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,7 +50,7 @@ class ModelRuntimeActivationServiceTest {
     }
 
     private suspend fun withImportedModel(block: suspend (File, ModelAssetMetadata) -> Unit) {
-        val root = createTempDir(prefix = "vyron-m41-")
+        val root = Files.createTempDirectory("vyron-m41-").toFile()
         try {
             val models = File(root, "models")
             val store = ModelAssetStore(models, 1024 * 1024, 0)
