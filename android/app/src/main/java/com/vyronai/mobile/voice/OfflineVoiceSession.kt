@@ -1,0 +1,106 @@
+package com.vyronai.mobile.voice
+
+import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
+import org.vosk.android.RecognitionListener
+import org.vosk.android.SpeechService
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Foreground-screen, microphone-permission-gated offline Vosk session. */
+class OfflineVoiceSession(
+    private val modelPath: String,
+    private val onStatus: (String) -> Unit,
+    private val onPartial: (String) -> Unit,
+    private val onFinal: (String) -> Unit
+) : AutoCloseable {
+    private val executor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "vyron-offline-speech").apply { isDaemon = true }
+    }
+    private val closed = AtomicBoolean(false)
+    @Volatile private var model: Model? = null
+    @Volatile private var recognizer: Recognizer? = null
+    @Volatile private var speechService: SpeechService? = null
+
+    fun start() {
+        executor.execute {
+            if (closed.get()) return@execute
+            try {
+                onStatus("Loading offline speech model…")
+                val directory = File(modelPath)
+                check(directory.isDirectory &&
+                    File(directory, "am/final.mdl").isFile &&
+                    File(directory, "conf/model.conf").isFile
+                ) { "Offline voice model is missing or incomplete." }
+
+                val loadedModel = Model(directory.absolutePath)
+                model = loadedModel
+                val loadedRecognizer = Recognizer(loadedModel, 16_000.0f)
+                recognizer = loadedRecognizer
+                val service = SpeechService(loadedRecognizer, 16_000.0f)
+                speechService = service
+                if (!service.startListening(object : RecognitionListener {
+                    override fun onPartialResult(hypothesis: String) {
+                        parseText(hypothesis)?.takeIf { it.isNotBlank() }?.let(onPartial)
+                    }
+
+                    override fun onResult(hypothesis: String) {
+                        parseText(hypothesis)?.takeIf { it.isNotBlank() }?.let(onFinal)
+                    }
+
+                    override fun onFinalResult(hypothesis: String) {
+                        parseText(hypothesis)?.takeIf { it.isNotBlank() }?.let(onFinal)
+                    }
+
+                    override fun onError(exception: Exception) {
+                        onStatus("Voice recognition error: ${exception.message ?: "unknown error"}")
+                    }
+
+                    override fun onTimeout() {
+                        onStatus("Listening paused. Tap the microphone to start again.")
+                    }
+                })) {
+                    error("Offline voice recognizer did not start.")
+                }
+                onStatus("Listening offline. Speak now.")
+            } catch (error: Exception) {
+                onStatus("Offline voice could not start: ${error.message ?: "model or microphone error"}")
+                releaseNative()
+            }
+        }
+    }
+
+    fun stop() {
+        speechService?.let { service ->
+            try { service.stop() } catch (_: Exception) { }
+            try { service.shutdown() } catch (_: Exception) { }
+        }
+        speechService = null
+        onStatus("Microphone stopped.")
+    }
+
+    private fun parseText(json: String): String? = try {
+        JSONObject(json).optString("text").takeIf { it.isNotBlank() }
+    } catch (_: Exception) { null }
+
+    private fun releaseNative() {
+        try { speechService?.cancel() } catch (_: Exception) { }
+        try { speechService?.shutdown() } catch (_: Exception) { }
+        speechService = null
+        try { recognizer?.close() } catch (_: Exception) { }
+        recognizer = null
+        try { model?.close() } catch (_: Exception) { }
+        model = null
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        try {
+            executor.execute { releaseNative() }
+        } finally {
+            executor.shutdown()
+        }
+    }
+}
