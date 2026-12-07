@@ -77,13 +77,16 @@ class OfflineVoiceModelStore(context: Context) {
                     File(it, "conf/model.conf").isFile
                 } ?: error("ZIP does not contain a valid Vosk model (am/final.mdl and conf/model.conf).")
 
-            val prepared = File(root, "model-ready")
-            prepared.deleteRecursively()
-            check(modelRoot.copyRecursively(prepared, overwrite = true)) {
-                "Unable to prepare the offline voice model."
-            }
             destination.deleteRecursively()
-            check(prepared.renameTo(destination)) { "Unable to install offline voice model." }
+            if (!modelRoot.renameTo(destination)) {
+                // Same-filesystem rename is preferred to avoid temporarily duplicating a large model.
+                val prepared = File(root, "model-ready")
+                prepared.deleteRecursively()
+                check(modelRoot.copyRecursively(prepared, overwrite = true)) {
+                    "Unable to prepare the offline voice model."
+                }
+                check(prepared.renameTo(destination)) { "Unable to install offline voice model." }
+            }
             val path = destination.canonicalPath
             check(preferences.edit().putString("offline_model_path", path).commit()) {
                 "Could not save offline voice model selection."
