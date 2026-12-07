@@ -1,11 +1,9 @@
 package com.vyronai.mobile
 
-import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
-import android.os.StatFs
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,32 +36,19 @@ import java.util.Locale
 private data class DeviceDiagnostics(
     val androidVersion: String,
     val apiLevel: Int,
-    val abis: String,
-    val availableStorageBytes: Long,
-    val totalStorageBytes: Long,
-    val availableRamBytes: Long,
-    val totalRamBytes: Long,
-    val lowRamDevice: Boolean,
+    val supportedAbis: String,
     val runtimeProfile: RuntimeDeviceProfile
 )
 
 private fun collectDiagnostics(context: Context): DeviceDiagnostics {
     val appContext = context.applicationContext
-    val stats = StatFs(appContext.filesDir.absolutePath)
-    val memoryManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-    val memory = ActivityManager.MemoryInfo().also(memoryManager::getMemoryInfo)
     val profile = RuntimeDeviceProfileCollector(
         AndroidRuntimeDeviceMetricsSource(appContext)
     ).collect()
     return DeviceDiagnostics(
         androidVersion = Build.VERSION.RELEASE ?: "Unknown",
         apiLevel = Build.VERSION.SDK_INT,
-        abis = Build.SUPPORTED_ABIS.joinToString().ifBlank { "Unknown" },
-        availableStorageBytes = stats.availableBytes,
-        totalStorageBytes = stats.totalBytes,
-        availableRamBytes = memory.availMem,
-        totalRamBytes = memory.totalMem,
-        lowRamDevice = memoryManager.isLowRamDevice,
+        supportedAbis = Build.SUPPORTED_ABIS.joinToString().ifBlank { "Unknown" },
         runtimeProfile = profile
     )
 }
@@ -71,21 +56,21 @@ private fun collectDiagnostics(context: Context): DeviceDiagnostics {
 private fun formatGiB(bytes: Long): String =
     String.format(Locale.US, "%.2f GiB", bytes / (1024.0 * 1024.0 * 1024.0))
 
+/**
+ * Copies only the small set of non-identifying values needed for model preflight.
+ * Deliberately excludes manufacturer/model, total RAM, total storage, and identifiers.
+ */
 private fun buildShareableReport(info: DeviceDiagnostics): String = buildString {
-    appendLine("VYRON AI — DEVICE READINESS REPORT")
-    appendLine("BCR GROUP • Local diagnostic snapshot")
+    appendLine("VYRON AI — SAFE DEVICE READINESS SUMMARY")
     appendLine("Android version: ${info.androidVersion}")
     appendLine("Android API: ${info.apiLevel}")
-    appendLine("Supported ABIs: ${info.abis}")
+    appendLine("Supported ABIs: ${info.supportedAbis}")
     appendLine("Primary ABI: ${info.runtimeProfile.abi.ifBlank { "Unknown" }}")
-    appendLine("Available RAM: ${formatGiB(info.availableRamBytes)}")
-    appendLine("Total RAM: ${formatGiB(info.totalRamBytes)}")
-    appendLine("Low-RAM device flag: ${if (info.lowRamDevice) "Yes" else "No"}")
-    appendLine("Available app-data storage: ${formatGiB(info.availableStorageBytes)}")
-    appendLine("App-data partition total: ${formatGiB(info.totalStorageBytes)}")
+    appendLine("Available RAM: ${formatGiB(info.runtimeProfile.availableRamBytes)}")
+    appendLine("Available app-data storage: ${formatGiB(info.runtimeProfile.availableStorageBytes)}")
     appendLine()
-    appendLine("No serial number, account ID, location, contacts, or network data is included.")
-    appendLine("This snapshot does not prove that a specific AI model is compatible.")
+    appendLine("This summary excludes device identifiers, manufacturer/model, total RAM, and total storage.")
+    appendLine("It does not prove that a specific AI model is compatible.")
 }
 
 @Composable
@@ -102,10 +87,11 @@ fun DeviceDiagnosticsScreen(context: Context, onBack: () -> Unit) {
             TextButton(onClick = onBack) { Text("Back") }
         }
         Text(
-            "Read-only device information. Values are calculated locally and are not sent anywhere.",
+            "Privacy-first diagnostics. Values are calculated locally and are not sent anywhere. No IMEI, serial number, account, contact, location, or network details are read.",
             color = Color(0xFFB9C7DE),
             style = MaterialTheme.typography.bodySmall
         )
+
         Button(
             onClick = { diagnostics = collectDiagnostics(context.applicationContext) },
             modifier = Modifier.fillMaxWidth()
@@ -113,49 +99,37 @@ fun DeviceDiagnosticsScreen(context: Context, onBack: () -> Unit) {
 
         val info = diagnostics
         if (info == null) {
-            Text("Reading device information…", color = Color.White)
+            Text("Reading the small set of runtime requirements…", color = Color.White)
         } else {
             Button(
                 onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(
-                        ClipData.newPlainText("VYRON AI device readiness report", buildShareableReport(info))
+                        ClipData.newPlainText("VYRON AI safe device readiness summary", buildShareableReport(info))
                     )
-                    Toast.makeText(context, "Device report copied. Paste it here when ready.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Safe technical summary copied.", Toast.LENGTH_LONG).show()
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Copy device report") }
+            ) { Text("Copy safe technical summary") }
 
-            DiagnosticCard("RUNTIME DEVICE PROFILE", listOf(
-                "Profile capture: successful",
+            DiagnosticCard("RUNTIME REQUIREMENTS", listOf(
                 "Android API: ${info.runtimeProfile.androidApiLevel}",
                 "Primary ABI: ${info.runtimeProfile.abi.ifBlank { "Unknown" }}",
                 "Available RAM: ${formatGiB(info.runtimeProfile.availableRamBytes)}",
                 "Available app-data storage: ${formatGiB(info.runtimeProfile.availableStorageBytes)}"
             ))
-            DiagnosticCard("MODEL COMPATIBILITY GATE", listOf(
-                "Status: waiting for a selected model and its verified runtime requirements.",
-                "The device profile is available, but no model has supplied minimum API, supported ABI, RAM, and storage requirements.",
-                "A compatibility pass/fail result is intentionally not shown until those requirements are defined.",
-                "File import and SHA-256 verification alone do not establish model format, authenticity, or runtime compatibility."
-            ))
-            DiagnosticCard("ANDROID", listOf(
+            DiagnosticCard("ANDROID PLATFORM", listOf(
                 "Version: ${info.androidVersion}",
-                "API level: ${info.apiLevel}"
+                "API level: ${info.apiLevel}",
+                "Supported ABIs: ${info.supportedAbis}"
             ))
-            DiagnosticCard("CPU / ABI", listOf("Supported ABIs: ${info.abis}"))
-            DiagnosticCard("INTERNAL DATA STORAGE", listOf(
-                "Available on app data partition: ${formatGiB(info.availableStorageBytes)}",
-                "Partition total: ${formatGiB(info.totalStorageBytes)}",
-                "This is the app data filesystem, not a per-app quota."
-            ))
-            DiagnosticCard("SYSTEM MEMORY (RAM)", listOf(
-                "Currently available: ${formatGiB(info.availableRamBytes)}",
-                "Reported total: ${formatGiB(info.totalRamBytes)}",
-                "Android low-RAM device flag: ${if (info.lowRamDevice) "Yes" else "No"}"
+            DiagnosticCard("MODEL COMPATIBILITY", listOf(
+                "Status: waiting for a selected model and its verified runtime requirements.",
+                "The device profile alone cannot prove that a model will load or run.",
+                "A real-device inference and memory test is still required."
             ))
             Text(
-                "Important: available RAM changes with running apps and system load. These readings do not guarantee that a model will load or run. Runtime benchmarking is still required.",
+                "Only the six technical fields above are included when you copy the summary. Available RAM and storage can change while apps are running.",
                 color = Color(0xFFFFD18A),
                 style = MaterialTheme.typography.bodySmall
             )
