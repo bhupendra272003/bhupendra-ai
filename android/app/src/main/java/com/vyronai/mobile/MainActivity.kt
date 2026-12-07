@@ -172,10 +172,14 @@ private fun VyronMobileShell(
             wakeWordMode = wakeWordMode,
             onWakeWord = {
                 voiceStatus = "Hey VYRON detected. Say your command now."
-                voiceSession?.close()
+                val previousSession = voiceSession
                 voiceSession = null
                 isWakeWordListening = false
-                startVoiceCapture(false)
+                if (previousSession != null) {
+                    previousSession.closeThen { startVoiceCapture(false) }
+                } else {
+                    startVoiceCapture(false)
+                }
             }
         )
         isWakeWordListening = wakeWordMode
