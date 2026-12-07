@@ -22,14 +22,14 @@ fun AboutScreen(onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         TextButton(onClick = onBack) { Text("Back") }
-        Text("ABOUT VYRON AI", color = Color(0xFFF1E4C4))
+        Text("ABOUT BHUPENDRA'S AI", color = Color(0xFFF1E4C4))
         Text("A BCR GROUP PRODUCT", color = Color(0xFFD9B875))
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF17233B))
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("VYRON AI", color = Color.White)
+                Text("BHUPENDRA'S AI", color = Color.White)
                 Text("A private, offline-first assistant project being built for on-device use.", color = Color(0xFFD4DDF0))
                 Text("Current stage: Android interface, local model asset management, integrity checks and device diagnostics.", color = Color(0xFFD4DDF0))
             }
