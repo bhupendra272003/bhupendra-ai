@@ -78,11 +78,10 @@ class LiteRtLmInferenceProvider(
     private fun conversationConfig(history: List<InferenceTurn>) = ConversationConfig(
         systemInstruction = Contents.of(systemInstruction),
         // Restore a bounded recent window to avoid unbounded prompt growth on low-memory phones.
-        initialMessages = history.asSequence()
+        initialMessages = history
             .filter { it.text.isNotBlank() }
             .takeLast(12)
             .map { if (it.fromUser) Message.user(it.text) else Message.model(it.text) }
-            .toList()
     )
 
     private fun initialize(history: List<InferenceTurn> = emptyList()) {
