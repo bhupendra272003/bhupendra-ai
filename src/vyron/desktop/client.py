@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import httpx
@@ -23,7 +24,39 @@ class VYRONClient:
     def post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         return self._request("POST", path, json=payload)
 
+    def delete(self, path: str) -> dict[str, Any]:
+        return self._request("DELETE", path)
+
+    def bridge_status(self) -> dict[str, Any]:
+        return self.get("/api/v1/integrations/bridge/status")
+
+    def bridge_clients(self, admin_token: str) -> dict[str, Any]:
+        return self._bridge_request("GET", "/api/v1/integrations/bridge/clients", admin_token)
+
+    def register_bridge_client(self, admin_token: str, name: str) -> dict[str, Any]:
+        return self._bridge_request(
+            "POST", "/api/v1/integrations/bridge/clients", admin_token, json={"name": name}
+        )
+
+    def revoke_bridge_client(self, admin_token: str, client_id: str) -> dict[str, Any]:
+        if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", client_id):
+            raise APIError("A valid integration client ID is required.")
+        return self._bridge_request(
+            "DELETE", f"/api/v1/integrations/bridge/clients/{client_id}", admin_token
+        )
+
+    def _bridge_request(
+        self, method: str, path: str, admin_token: str, **kwargs: Any
+    ) -> dict[str, Any]:
+        token = admin_token.strip()
+        if not token:
+            raise APIError("Enter the bridge administrator token.")
+        return self._request(
+            method, path, headers={"Authorization": f"Bearer {token}"}, _secret=token, **kwargs
+        )
+
     def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        secret = kwargs.pop("_secret", "")
         try:
             response = self._client.request(method, path, **kwargs)
         except httpx.HTTPError as exc:
@@ -34,7 +67,10 @@ class VYRONClient:
             data = {"detail": response.text or "The API returned an invalid response."}
         if response.is_error:
             detail = data.get("detail", f"HTTP {response.status_code}")
-            raise APIError(str(detail))
+            message = str(detail)
+            if secret:
+                message = message.replace(secret, "[redacted]")
+            raise APIError(message)
         if not isinstance(data, dict):
             raise APIError("The VYRON API returned an unexpected response format.")
         return data
