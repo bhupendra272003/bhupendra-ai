@@ -101,14 +101,17 @@ class LiteRtLmInferenceProvider(
                 cacheDir = cacheDirectory.absolutePath
             )
         )
-        // Do not retain or close an Engine whose initialize() failed.
-        candidate.initialize()
-        engine = candidate
+        // Keep ownership local until both native initialization and conversation creation succeed.
         try {
-            conversation = candidate.createConversation(conversationConfig(history))
+            candidate.initialize()
+            val createdConversation = candidate.createConversation(conversationConfig(history))
+            engine = candidate
+            conversation = createdConversation
+        } catch (error: OutOfMemoryError) {
+            try { candidate.close() } catch (_: Exception) { }
+            throw error
         } catch (error: Exception) {
-            engine = null
-            candidate.close()
+            try { candidate.close() } catch (_: Exception) { }
             throw error
         }
     }
