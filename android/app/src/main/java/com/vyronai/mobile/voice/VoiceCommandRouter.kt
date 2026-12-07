@@ -18,7 +18,7 @@ sealed class VoiceCommand {
 
 object VoiceCommandRouter {
     private val timerPattern = Regex(
-        """^(?:hey vyron[, ]*)?(?:set )?timer for (\\d{1,5}) (second|seconds|sec|minute|minutes|min|hour|hours)$""",
+        """^(?:hey vyron[, ]*)?(?:set )?timer for (\d{1,5}) (second|seconds|sec|minute|minutes|min|hour|hours)$""",
         RegexOption.IGNORE_CASE
     )
     private val dialPattern = Regex("""^(?:please )?(?:call|dial) ([+0-9() .-]{5,24})$""", RegexOption.IGNORE_CASE)
