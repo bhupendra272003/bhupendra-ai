@@ -81,6 +81,9 @@ fun ModelManagerScreen(
                             manifestName = "SmolLM2 360M starter profile"
                             "Recognized the official SmolLM2 360M text-chat model by SHA-256. Starter profile loaded; publisher RAM minimum is unspecified, so device memory/performance still need real testing."
                         } else {
+                            selectedModel = result.metadata
+                            manifestText = null
+                            manifestName = null
                             "Imported ${result.metadata.displayName}. File integrity recorded; choose a matching runtime manifest to activate."
                         }
                     }
