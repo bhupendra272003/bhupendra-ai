@@ -14,7 +14,11 @@ def parse_ui_targets(response: str, width: int, height: int) -> list[dict[str, A
     if len(response) > 12_000:
         raise ValueError("Vision response exceeded the 12 KB parsing limit.")
     text = response.strip()
-    fenced = re.fullmatch(r"\x60\x60\x60(?:json)?\s*(.*?)\s*\x60\x60\x60", text, re.DOTALL | re.IGNORECASE)
+    fenced = re.fullmatch(
+        r"\x60\x60\x60(?:json)?\s*(.*?)\s*\x60\x60\x60",
+        text,
+        re.DOTALL | re.IGNORECASE,
+    )
     if fenced:
         text = fenced.group(1)
     try:
