@@ -20,6 +20,7 @@ VYRON AI is an independent project and is not part of the VyronOS source tree. F
 - Workspace-scoped file listing, UTF-8 text reading, and safe new-file creation
 - SQLite audit trail for approved, rejected, and denied tool attempts
 - Optional local voice transcription (faster-whisper CPU) and speech output (installed OS voices)
+- Optional PySide6 desktop interface for chat, voice actions, workflows, memory, and approved tools
 - Cloud disabled by default; no automatic local-to-cloud fallback
 - Environment-based configuration and loopback-only default binding
 - Windows PowerShell and Ubuntu setup scripts
@@ -31,6 +32,7 @@ VYRON AI is an independent project and is not part of the VyronOS source tree. F
 - [uv](https://docs.astral.sh/uv/)
 - Optional: [Ollama](https://ollama.com/) running locally with the configured model pulled
 - Optional cloud: an OpenAI API key, configured locally and never committed
+- Optional desktop: install with `uv sync --extra desktop`
 - Optional voice: install with `uv sync --extra voice`; the first transcription downloads the chosen local Whisper model
 
 ## Setup — Windows PowerShell
@@ -54,6 +56,25 @@ uv run uvicorn vyron.api.app:app --host 127.0.0.1 --port 8765 --reload
 ```
 
 Open `http://127.0.0.1:8765/health`, `/api/v1/providers`, or `/docs`.
+
+## Desktop app
+
+Install the optional GUI and voice extras:
+
+```powershell
+uv sync --extra desktop --extra voice
+uv run vyron desktop
+```
+
+The desktop command starts the API bound to `127.0.0.1` if one is not already running, then opens the PySide6 window. The initial interface includes:
+
+- Chat with local Ollama or configured OpenAI; cloud requires an enabled provider and a checked per-message consent box.
+- Conversation history and local memory search.
+- Workflow JSON creation, approval confirmation, status inspection, and one-step-at-a-time execution.
+- Tool catalog and a confirmation dialog showing the exact tool name and arguments before execution.
+- Optional local audio transcription into the chat composer and speech playback of the latest reply.
+
+The app does not open the microphone automatically or run background listening. Tool execution and workflow execution remain separate explicit approvals. See [docs/DESKTOP_APP.md](docs/DESKTOP_APP.md).
 
 ## Local voice
 
@@ -113,8 +134,8 @@ Cloud requests require per-request consent, cloud enabled in local configuration
 4. Permissioned tool execution — foundation complete
 5. Supervised agent workflows — foundation complete
 6. Local Ollama specialist execution — foundation complete (one approved step per call)
-7. Local voice engine — implementation in progress
-8. Desktop interface
+7. Local voice engine — foundation complete (file-based, local)
+8. Desktop interface — first usable version
 9. Vision and computer interaction
 10. Optional VyronOS integration bridge
 

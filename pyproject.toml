@@ -19,7 +19,7 @@ dependencies = [
 cloud = ["openai>=1.0"]
 agents = ["langgraph"]
 mcp = ["mcp[cli]"]
-desktop = ["PySide6"]
+desktop = ["PySide6>=6.7"]
 voice = ["faster-whisper>=1.0", "pyttsx3>=2.90"]
 dev = ["pytest", "pytest-asyncio", "ruff", "httpx"]
 
