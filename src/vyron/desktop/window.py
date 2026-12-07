@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from vyron.desktop.client import APIError, VYRONClient
+from vyron.desktop.client import VYRONClient
 
 
 class Task(QThread):
@@ -199,7 +199,7 @@ class MainWindow(QMainWindow):
         )
         if not filename:
             return
-        from vyron.voice import SpeechEngineError, transcribe_audio
+        from vyron.voice import transcribe_audio
 
         def transcribe() -> dict[str, object]:
             return transcribe_audio(Path(filename), "tiny")
@@ -408,6 +408,8 @@ class MainWindow(QMainWindow):
         )
 
     def closeEvent(self, event: Any) -> None:
+        for task in list(self.tasks):
+            task.wait(3000)
         self.client.close()
         super().closeEvent(event)
 
