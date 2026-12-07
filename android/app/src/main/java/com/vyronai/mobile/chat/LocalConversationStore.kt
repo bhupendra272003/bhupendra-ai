@@ -81,18 +81,7 @@ class LocalConversationStore(
                 }
             }
         }
-        cipherKeyDeletion()
-    }
-
-    private fun cipherKeyDeletion() {
-        // Key deletion is exposed by the key provider through the explicit erase method below.
-        keyDeletion?.invoke()
-    }
-
-    private var keyDeletion: (() -> Unit)? = null
-
-    fun setKeyDeletionAction(action: () -> Unit) {
-        keyDeletion = action
+        cipher.destroyKey()
     }
 
     private fun readFile(file: File): LocalConversation {
