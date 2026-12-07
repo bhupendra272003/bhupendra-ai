@@ -31,4 +31,35 @@ class ModelAssetCatalogTest {
             assertTrue(catalog.listInstalled().isEmpty())
         } finally { root.deleteRecursively() }
     }
+    @Test fun verifiesImportedModelAndDetectsSameSizeCorruption() = runTest {
+        val root = Files.createTempDirectory("vyron-catalog-verify").toFile()
+        try {
+            val bytes = "integrity fixture".toByteArray()
+            val result = ModelAssetStore(root, 1024, 0) { 700L }
+                .import(ByteArrayInputStream(bytes), "fixture.gguf", bytes.size.toLong())
+            assertTrue(result is ModelImportResult.Imported)
+            val imported = result as ModelImportResult.Imported
+            val catalog = ModelAssetCatalog(root)
+            assertEquals(ModelAssetVerification.VERIFIED, catalog.verify(imported.metadata))
+
+            val tamperedBytes = bytes.copyOf().also { it[0] = (it[0].toInt() xor 0x01).toByte() }
+            imported.modelFile.writeBytes(tamperedBytes)
+            assertEquals(bytes.size.toLong(), imported.modelFile.length())
+            assertEquals(ModelAssetVerification.HASH_MISMATCH, catalog.verify(imported.metadata))
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun detectsMissingModelFile() = runTest {
+        val root = Files.createTempDirectory("vyron-catalog-missing").toFile()
+        try {
+            val bytes = "missing fixture".toByteArray()
+            val result = ModelAssetStore(root, 1024, 0)
+                .import(ByteArrayInputStream(bytes), "fixture.gguf", bytes.size.toLong())
+            assertTrue(result is ModelImportResult.Imported)
+            val imported = result as ModelImportResult.Imported
+            imported.modelFile.delete()
+            assertEquals(ModelAssetVerification.MISSING, ModelAssetCatalog(root).verify(imported.metadata))
+        } finally { root.deleteRecursively() }
+    }
+
 }

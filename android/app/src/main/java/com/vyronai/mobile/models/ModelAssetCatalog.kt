@@ -1,7 +1,18 @@
 package com.vyronai.mobile.models
 
 import java.io.File
+import java.security.MessageDigest
 import java.util.Properties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+enum class ModelAssetVerification {
+    VERIFIED,
+    MISSING,
+    SIZE_MISMATCH,
+    HASH_MISMATCH,
+    INVALID_ASSET,
+}
 
 class ModelAssetCatalog(private val modelsDirectory: File) {
     fun listInstalled(): List<ModelAssetMetadata> {
@@ -10,6 +21,39 @@ class ModelAssetCatalog(private val modelsDirectory: File) {
             .filter { it.isDirectory && !it.name.startsWith(".") }
             .mapNotNull(::readMetadata)
             .sortedByDescending { it.installedAtEpochMillis }.toList()
+    }
+
+    suspend fun verify(metadata: ModelAssetMetadata): ModelAssetVerification = withContext(Dispatchers.IO) {
+        if (!UUID_PATTERN.matches(metadata.id) || !SHA256_PATTERN.matches(metadata.sha256) || metadata.sizeBytes <= 0) {
+            return@withContext ModelAssetVerification.INVALID_ASSET
+        }
+        try {
+            val root = modelsDirectory.canonicalFile
+            val directory = File(root, metadata.id).canonicalFile
+            if (directory.parentFile != root) return@withContext ModelAssetVerification.INVALID_ASSET
+            val modelFile = File(directory, "model.bin").canonicalFile
+            if (modelFile.parentFile != directory) return@withContext ModelAssetVerification.INVALID_ASSET
+            if (!modelFile.isFile) return@withContext ModelAssetVerification.MISSING
+            if (modelFile.length() != metadata.sizeBytes) return@withContext ModelAssetVerification.SIZE_MISMATCH
+
+            val digest = MessageDigest.getInstance("SHA-256")
+            modelFile.inputStream().buffered().use { input ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (count > 0) digest.update(buffer, 0, count)
+                }
+            }
+            val actual = digest.digest()
+            val expected = metadata.sha256.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+            if (MessageDigest.isEqual(expected, actual)) ModelAssetVerification.VERIFIED
+            else ModelAssetVerification.HASH_MISMATCH
+        } catch (_: java.io.FileNotFoundException) {
+            ModelAssetVerification.MISSING
+        } catch (_: Exception) {
+            ModelAssetVerification.INVALID_ASSET
+        }
     }
 
     fun delete(modelId: String): Boolean {

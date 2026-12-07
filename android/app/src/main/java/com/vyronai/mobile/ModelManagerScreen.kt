@@ -31,6 +31,7 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var models by remember { mutableStateOf(emptyList<ModelAssetMetadata>()) }
     var busy by remember { mutableStateOf(false) }
+    var verifyingModelId by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("Model files remain private to this device.") }
     var deleteTarget by remember { mutableStateOf<ModelAssetMetadata?>(null) }
     fun refresh() { models = catalog.listInstalled() }
@@ -102,7 +103,26 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
                         Text(model.displayName, color = Color.White, style = MaterialTheme.typography.titleMedium)
                         Text("${String.format(Locale.US, "%.1f MiB", model.sizeBytes / (1024.0 * 1024.0))} • ${model.status}", color = Color(0xFFB9C7DE), style = MaterialTheme.typography.bodySmall)
                         Text("SHA-256: ${model.sha256.take(16)}…", color = Color(0xFF91A0BA), style = MaterialTheme.typography.labelSmall)
-                        OutlinedButton(enabled = !busy, onClick = { deleteTarget = model }) { Text("Delete") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                enabled = !busy && verifyingModelId == null,
+                                onClick = {
+                                    verifyingModelId = model.id
+                                    scope.launch {
+                                        val verification = catalog.verify(model)
+                                        status = when (verification) {
+                                            ModelAssetVerification.VERIFIED -> "Integrity check passed for " + model.displayName + ". This confirms file bytes only, not model authenticity or runtime compatibility."
+                                            ModelAssetVerification.MISSING -> "Integrity check failed: model file is missing."
+                                            ModelAssetVerification.SIZE_MISMATCH -> "Integrity check failed: file size differs from recorded metadata."
+                                            ModelAssetVerification.HASH_MISMATCH -> "Integrity check failed: SHA-256 mismatch. Do not use this file."
+                                            ModelAssetVerification.INVALID_ASSET -> "Integrity check could not safely validate this asset."
+                                        }
+                                        verifyingModelId = null
+                                    }
+                                }
+                            ) { Text(if (verifyingModelId == model.id) "Verifying…" else "Verify integrity") }
+                            OutlinedButton(enabled = !busy && verifyingModelId == null, onClick = { deleteTarget = model }) { Text("Delete") }
+                        }
                     }
                 }
             }
