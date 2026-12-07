@@ -16,4 +16,6 @@ sealed interface InferenceResult {
     data class Success(val text: String) : InferenceResult
     data object ModelNotReady : InferenceResult
     data object InsufficientResources : InferenceResult
+    /** Native runtime failed; details are intentionally not exposed to chat history. */
+    data object RuntimeFailure : InferenceResult
 }
