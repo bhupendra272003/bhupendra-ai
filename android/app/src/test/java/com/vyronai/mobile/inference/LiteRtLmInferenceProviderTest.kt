@@ -1,6 +1,7 @@
 package com.vyronai.mobile.inference
 
 import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -8,7 +9,7 @@ import org.junit.Test
 class LiteRtLmInferenceProviderTest {
     @Test
     fun missingModelReturnsModelNotReadyWithoutStartingNativeRuntime() = runBlocking {
-        val root = createTempDir(prefix = "vyron-m40-")
+        val root = Files.createTempDirectory("vyron-m40-").toFile()
         val provider = LiteRtLmInferenceProvider(
             modelFile = File(root, "missing.litertlm"),
             cacheDirectory = File(root, "cache")
@@ -23,7 +24,7 @@ class LiteRtLmInferenceProviderTest {
 
     @Test
     fun blankPromptDoesNotInitializeRuntime() = runBlocking {
-        val root = createTempDir(prefix = "vyron-m40-")
+        val root = Files.createTempDirectory("vyron-m40-").toFile()
         val provider = LiteRtLmInferenceProvider(
             modelFile = File(root, "missing.litertlm"),
             cacheDirectory = File(root, "cache")
