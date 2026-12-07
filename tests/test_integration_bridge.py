@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
-from vyron.api.app import app
 from vyron.api import app as app_module
+from vyron.api.app import app
 
 
 def test_bridge_is_disabled_by_default(monkeypatch) -> None:
