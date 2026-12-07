@@ -67,3 +67,23 @@ Design proposal for the next Android milestone. This document does not claim tha
 
 - Cloud sync, laptop pairing, remote backup, analytics, telemetry, model inference, and automatic export.
 - This design alone does not make the Android app a functioning AI assistant.
+
+
+## Implementation status — Milestone 34
+
+Implemented in the Android module:
+- Android Keystore AES-256 key creation and lookup.
+- AES/GCM/NoPadding encryption with a fresh platform-generated nonce for each encryption.
+- A versioned encrypted file envelope with conversation ID and format version authenticated as additional data.
+- App-private conversation files, bounded serialization, UUID path validation, and atomic replacement.
+- Per-conversation deletion and delete-all with explicit Keystore key erasure.
+- Fail-closed reads when the key is missing; the read path does not silently generate a replacement key.
+- JVM tests for round-trip persistence, ciphertext tampering, unsafe identifiers, per-record deletion, key erasure, and missing-key handling.
+
+Not yet implemented:
+- Chat UI integration, history list/restore UX, opt-in setting, and retention controls.
+- Physical-device validation of Android Keystore behavior on OPPO A16.
+- Backup/restore or key-recovery support; Android app backup remains disabled.
+- User-facing recovery UI for corrupted records or invalidated keys.
+
+The repository performs file and cryptographic work on Dispatchers.IO. No chat content is logged or transmitted.
