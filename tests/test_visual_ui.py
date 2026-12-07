@@ -19,7 +19,7 @@ def test_parse_ui_targets_accepts_bounded_json_and_fenced_response() -> None:
 def test_parse_ui_targets_rejects_invalid_schema_and_dimensions() -> None:
     with pytest.raises(ValueError, match="valid JSON"):
         parse_ui_targets("not json", 800, 600)
-    with pytest.raises(ValueError, match="elements array"):
+    with pytest.raises(TypeError, match="elements array"):
         parse_ui_targets("{}", 800, 600)
     with pytest.raises(ValueError, match="screenshot size"):
         parse_ui_targets('{"elements": []}', 0, 600)
