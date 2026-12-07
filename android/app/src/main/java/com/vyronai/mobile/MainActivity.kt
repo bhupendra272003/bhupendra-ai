@@ -73,6 +73,7 @@ import com.vyronai.mobile.chat.LocalMessageRole
 import com.vyronai.mobile.voice.OfflineVoiceModelStore
 import com.vyronai.mobile.voice.OfflineVoiceSession
 import com.vyronai.mobile.voice.OfflineSpeechOutput
+import com.vyronai.mobile.voice.VoiceCommandRouter
 
 private data class ChatMessage(val id: String, val text: String, val fromUser: Boolean, val createdAtEpochMs: Long)
 
@@ -165,8 +166,14 @@ private fun VyronMobileShell(
             onStatus = { voiceStatus = it },
             onPartial = { voiceStatus = "Listening: $it" },
             onFinal = { text ->
-                draft = listOf(draft.trim(), text.trim()).filter { it.isNotBlank() }.joinToString(" ")
-                voiceStatus = "Voice captured offline. Review the text, then tap Send."
+                val commandReply = VoiceCommandRouter.execute(context, text)
+                if (commandReply != null) {
+                    voiceStatus = commandReply
+                    if (speakReplies) speechOutput.speak(commandReply)
+                } else {
+                    draft = listOf(draft.trim(), text.trim()).filter { it.isNotBlank() }.joinToString(" ")
+                    voiceStatus = "Voice captured offline. Review the text, then tap Send."
+                }
                 voiceSession?.close()
                 voiceSession = null
                 isWakeWordListening = false
