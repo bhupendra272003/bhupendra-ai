@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vyronai.mobile.inference.InferenceProvider
 import com.vyronai.mobile.inference.InferenceResult
+import com.vyronai.mobile.inference.InferenceTurn
 import com.vyronai.mobile.inference.UnavailableInferenceProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -132,6 +133,11 @@ private fun VyronMobileShell(
     var storageNotice by remember { mutableStateOf("Conversation history is stored only on this device.") }
     val scope = rememberCoroutineScope()
 
+    // When a model is activated, seed its native conversation from the visible local chat.
+    LaunchedEffect(provider) {
+        provider.restoreConversation(messages.map { InferenceTurn(it.fromUser, it.text) })
+    }
+
     suspend fun refreshHistory() {
         history = store.readAll()
     }
@@ -179,6 +185,7 @@ private fun VyronMobileShell(
                         createdAtEpochMs = it.createdAtEpochMs
                     )
                 })
+                provider.restoreConversation(messages.map { InferenceTurn(it.fromUser, it.text) })
                 storageNotice = "Your latest conversation was restored from this device."
             }
         } catch (_: Exception) {
@@ -222,6 +229,7 @@ private fun VyronMobileShell(
                             conversationId = UUID.randomUUID().toString()
                             conversationCreatedAt = System.currentTimeMillis()
                             messages.clear()
+                            scope.launch { provider.restoreConversation(emptyList()) }
                             showHistory = false
                             storageNotice = "New conversation. It will be saved after your first message."
                         },
@@ -264,6 +272,7 @@ private fun VyronMobileShell(
                                                         messages.addAll(selected.messages.map {
                                                             ChatMessage(it.id, it.text, it.role == LocalMessageRole.USER, it.createdAtEpochMs)
                                                         })
+                                                        provider.restoreConversation(messages.map { InferenceTurn(it.fromUser, it.text) })
                                                         showHistory = false
                                                         storageNotice = "Conversation restored from this device."
                                                     } catch (_: Exception) {
@@ -284,6 +293,7 @@ private fun VyronMobileShell(
                                                         conversationId = UUID.randomUUID().toString()
                                                         conversationCreatedAt = System.currentTimeMillis()
                                                         messages.clear()
+                                                        provider.restoreConversation(emptyList())
                                                     }
                                                     storageNotice = "Conversation deleted from this device."
                                                 } catch (_: Exception) {
@@ -414,6 +424,7 @@ private fun VyronMobileShell(
                             messages.clear()
                             conversationId = UUID.randomUUID().toString()
                             conversationCreatedAt = System.currentTimeMillis()
+                            provider.restoreConversation(emptyList())
                             storageNotice = "All saved history and its encryption key were deleted."
                         } catch (_: Exception) {
                             storageNotice = "Could not fully delete local history."
