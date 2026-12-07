@@ -9,7 +9,13 @@ package com.vyronai.mobile.inference
  */
 interface InferenceProvider {
     suspend fun generateReply(prompt: String): InferenceResult
+
+    /** Rebuild the model-side conversation from a saved local transcript. */
+    suspend fun restoreConversation(history: List<InferenceTurn>) = Unit
 }
+
+/** A single user/model turn used to seed a restored local conversation. */
+data class InferenceTurn(val fromUser: Boolean, val text: String)
 
 /** Explicit outcomes keep "model unavailable" distinct from an empty reply. */
 sealed interface InferenceResult {
