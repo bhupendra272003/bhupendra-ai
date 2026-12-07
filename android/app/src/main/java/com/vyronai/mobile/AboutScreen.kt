@@ -30,9 +30,9 @@ fun AboutScreen(onBack: () -> Unit) {
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("BHUPENDRA'S AI", color = Color.White)
-                Text("B-One is the spoken assistant identity. Say “Hey B-One” while the chat screen is open to activate foreground voice listening.", color = Color(0xFFD4DDF0))
+                Text("B-One supports foreground wake listening and an optional background listening mode. Enable Background B-One from the chat screen to keep listening while you use other apps.", color = Color(0xFFD4DDF0))
                 Text("Built as a private, offline-first personal assistant inspired by advanced fictional AI assistants.", color = Color(0xFFD4DDF0))
-                Text("Current stage: local model runtime, encrypted chat memory, offline voice input and safe Android actions are integrated; model and voice assets still need importing and real-device validation.", color = Color(0xFFD4DDF0))
+                Text("Background mode requires a locally imported Vosk model, microphone permission, notification permission on Android 13+, and a persistent microphone notification. Wake accuracy, battery use and app launching still need testing on the target phone.", color = Color(0xFFD4DDF0))
             }
         }
         Card(
