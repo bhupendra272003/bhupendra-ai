@@ -1,0 +1,419 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from PySide6.QtCore import QThread, Signal
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from vyron.desktop.client import APIError, VYRONClient
+
+
+class Task(QThread):
+    succeeded = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, action: Callable[[], Any]) -> None:
+        super().__init__()
+        self.action = action
+
+    def run(self) -> None:
+        try:
+            self.succeeded.emit(self.action())
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, client: VYRONClient) -> None:
+        super().__init__()
+        self.client = client
+        self.tasks: list[Task] = []
+        self.setWindowTitle("VYRON AI")
+        self.resize(1120, 760)
+        self.setMinimumSize(820, 600)
+        self.tabs = QTabWidget()
+        self.setCentralWidget(self.tabs)
+        self.statusBar().showMessage("Connecting to local VYRON API…")
+        self._build_chat_tab()
+        self._build_workflow_tab()
+        self._build_memory_tab()
+        self._build_tools_tab()
+        self._run(self.client.get, "/health", on_success=self._health_ready)
+        self._run(self.client.get, "/api/v1/providers", on_success=self._providers_ready)
+
+    def _run(
+        self,
+        method: Callable[..., Any],
+        *args: Any,
+        on_success: Callable[[Any], None] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        task = Task(lambda: method(*args, **kwargs))
+        self.tasks.append(task)
+        task.succeeded.connect(lambda result, t=task: self._task_success(t, result, on_success))
+        task.failed.connect(lambda error, t=task: self._task_failure(t, error))
+        task.finished.connect(lambda t=task: self._task_finished(t))
+        task.start()
+
+    def _task_success(
+        self, task: Task, result: Any, callback: Callable[[Any], None] | None
+    ) -> None:
+        if callback:
+            callback(result)
+        self.statusBar().showMessage("Ready", 5000)
+
+    def _task_failure(self, task: Task, error: str) -> None:
+        self.statusBar().showMessage("Request failed", 5000)
+        QMessageBox.warning(self, "VYRON request failed", error)
+
+    def _task_finished(self, task: Task) -> None:
+        if task in self.tasks:
+            self.tasks.remove(task)
+        task.deleteLater()
+
+    def _health_ready(self, data: dict[str, Any]) -> None:
+        self.statusBar().showMessage(
+            f"Connected · {data.get('service', 'VYRON')} · API {data.get('version', '?')}"
+        )
+
+    def _providers_ready(self, data: dict[str, Any]) -> None:
+        cloud = data.get("cloud", {})
+        enabled = bool(cloud.get("enabled"))
+        self.provider.clear()
+        self.provider.addItem("Local · Ollama", "ollama")
+        self.provider.addItem(
+            "Cloud · OpenAI" + (" (configured)" if enabled else " (not configured)"),
+            "openai",
+        )
+        self.cloud_consent.setEnabled(enabled)
+        self.cloud_consent.setText(
+            "I explicitly consent to sending this message to OpenAI for this request"
+        )
+
+    def _build_chat_tab(self) -> None:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        form = QFormLayout()
+        self.conversation_id = QLineEdit("default")
+        self.provider = QComboBox()
+        self.provider.addItem("Local · Ollama", "ollama")
+        self.cloud_consent = QCheckBox(
+            "I explicitly consent to sending this message to OpenAI for this request"
+        )
+        self.cloud_consent.setEnabled(False)
+        form.addRow("Conversation ID", self.conversation_id)
+        form.addRow("Provider", self.provider)
+        layout.addLayout(form)
+        layout.addWidget(self.cloud_consent)
+        self.chat_output = QPlainTextEdit()
+        self.chat_output.setReadOnly(True)
+        self.chat_output.setPlaceholderText("Your conversation will appear here…")
+        layout.addWidget(self.chat_output, 1)
+        self.chat_input = QPlainTextEdit()
+        self.chat_input.setPlaceholderText("Message VYRON…")
+        self.chat_input.setMaximumHeight(110)
+        layout.addWidget(self.chat_input)
+        actions = QHBoxLayout()
+        send = QPushButton("Send message")
+        send.clicked.connect(self._send_chat)
+        history = QPushButton("Load history")
+        history.clicked.connect(self._load_history)
+        transcribe = QPushButton("Transcribe audio file")
+        transcribe.clicked.connect(self._transcribe_audio)
+        speak = QPushButton("Speak latest reply")
+        speak.clicked.connect(self._speak_latest)
+        actions.addWidget(send)
+        actions.addWidget(history)
+        actions.addWidget(transcribe)
+        actions.addWidget(speak)
+        layout.addLayout(actions)
+        self.tabs.addTab(page, "Chat & Voice")
+
+    def _send_chat(self) -> None:
+        message = self.chat_input.toPlainText().strip()
+        if not message:
+            return
+        provider = str(self.provider.currentData())
+        consent = self.cloud_consent.isChecked()
+        if provider == "openai" and not consent:
+            QMessageBox.warning(
+                self, "Cloud consent required", "Enable explicit consent before sending to OpenAI."
+            )
+            return
+        payload = {
+            "message": message,
+            "conversation_id": self.conversation_id.text().strip() or "default",
+            "provider": provider,
+            "cloud_consent": consent,
+        }
+        self.chat_input.clear()
+        self.chat_output.appendPlainText(f"\nYou: {message}\nVYRON: …")
+        self._run(
+            self.client.post,
+            "/api/v1/chat",
+            payload,
+            on_success=lambda data: self._append_reply(data),
+        )
+
+    def _append_reply(self, data: dict[str, Any]) -> None:
+        self.latest_reply = str(data.get("reply", ""))
+        self.chat_output.appendPlainText(f"\nVYRON ({data.get('provider', 'local')}): {self.latest_reply}")
+
+    def _load_history(self) -> None:
+        conversation = self.conversation_id.text().strip() or "default"
+        self._run(
+            self.client.get,
+            f"/api/v1/conversations/{conversation}/messages",
+            on_success=self._show_history,
+        )
+
+    def _show_history(self, data: dict[str, Any]) -> None:
+        self.chat_output.clear()
+        for message in data.get("messages", []):
+            self.chat_output.appendPlainText(
+                f"{message.get('role', '').capitalize()}: {message.get('content', '')}"
+            )
+
+    def _transcribe_audio(self) -> None:
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Choose audio file", str(Path.home()), "Audio files (*.wav *.mp3 *.m4a *.flac *.ogg)"
+        )
+        if not filename:
+            return
+        from vyron.voice import SpeechEngineError, transcribe_audio
+
+        def transcribe() -> dict[str, object]:
+            return transcribe_audio(Path(filename), "tiny")
+
+        self._run(transcribe, on_success=lambda result: self.chat_input.setPlainText(str(result["text"])))
+
+    def _speak_latest(self) -> None:
+        reply = getattr(self, "latest_reply", "")
+        if not reply:
+            QMessageBox.information(self, "No reply", "Send a message before using speech output.")
+            return
+        from vyron.voice import speak_text
+
+        self._run(lambda: speak_text(reply))
+
+    def _build_workflow_tab(self) -> None:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(QLabel("Create a supervised workflow. Review the plan before approval."))
+        self.workflow_plan = QPlainTextEdit()
+        self.workflow_plan.setPlainText(json.dumps({
+            "title": "Prepare a project brief",
+            "objective": "Create a concise evidence-based project brief.",
+            "steps": [{"id": "research", "title": "Collect evidence",
+                       "description": "Organize the supplied facts.", "agent": "research",
+                       "depends_on": []}],
+        }, indent=2))
+        layout.addWidget(self.workflow_plan, 2)
+        create = QPushButton("Validate and create workflow")
+        create.clicked.connect(self._create_workflow)
+        layout.addWidget(create)
+        form = QFormLayout()
+        self.workflow_id = QLineEdit()
+        self.workflow_step_id = QLineEdit()
+        self.workflow_context = QLineEdit()
+        form.addRow("Workflow ID", self.workflow_id)
+        form.addRow("Step ID to run", self.workflow_step_id)
+        form.addRow("Additional context", self.workflow_context)
+        layout.addLayout(form)
+        actions = QHBoxLayout()
+        load = QPushButton("Refresh workflow")
+        load.clicked.connect(self._load_workflow)
+        approve = QPushButton("Approve workflow")
+        approve.clicked.connect(self._approve_workflow)
+        run_step = QPushButton("Run one step")
+        run_step.clicked.connect(self._run_workflow_step)
+        actions.addWidget(load)
+        actions.addWidget(approve)
+        actions.addWidget(run_step)
+        layout.addLayout(actions)
+        self.workflow_output = QPlainTextEdit()
+        self.workflow_output.setReadOnly(True)
+        layout.addWidget(self.workflow_output, 2)
+        self.tabs.addTab(page, "Agent Workflows")
+
+    def _create_workflow(self) -> None:
+        try:
+            plan = json.loads(self.workflow_plan.toPlainText())
+        except json.JSONDecodeError as exc:
+            QMessageBox.warning(self, "Invalid JSON", str(exc))
+            return
+        self._run(
+            self.client.post,
+            "/api/v1/agents/workflows",
+            plan,
+            on_success=self._workflow_created,
+        )
+
+    def _workflow_created(self, data: dict[str, Any]) -> None:
+        self.workflow_id.setText(str(data.get("workflow_id", "")))
+        self.workflow_output.setPlainText(json.dumps(data, indent=2))
+        QMessageBox.information(
+            self, "Workflow created", "Created in awaiting_approval state. No step has run yet."
+        )
+
+    def _load_workflow(self) -> None:
+        workflow_id = self.workflow_id.text().strip()
+        if workflow_id:
+            self._run(
+                self.client.get,
+                f"/api/v1/agents/workflows/{workflow_id}",
+                on_success=lambda data: self.workflow_output.setPlainText(json.dumps(data, indent=2)),
+            )
+
+    def _approve_workflow(self) -> None:
+        workflow_id = self.workflow_id.text().strip()
+        if not workflow_id:
+            return
+        answer = QMessageBox.question(
+            self, "Approve workflow", "Approve this workflow? Individual steps still run one at a time."
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._run(
+            self.client.post,
+            f"/api/v1/agents/workflows/{workflow_id}/approve",
+            {"approved": True},
+            on_success=lambda data: self.workflow_output.setPlainText(json.dumps(data, indent=2)),
+        )
+
+    def _run_workflow_step(self) -> None:
+        workflow_id = self.workflow_id.text().strip()
+        step_id = self.workflow_step_id.text().strip()
+        if not workflow_id or not step_id:
+            QMessageBox.information(self, "Missing details", "Enter a workflow ID and step ID.")
+            return
+        answer = QMessageBox.question(
+            self, "Run specialist step", f"Run step '{step_id}' using the local Ollama model?"
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._run(
+            self.client.post,
+            f"/api/v1/agents/workflows/{workflow_id}/steps/{step_id}/run",
+            {"additional_context": self.workflow_context.text()},
+            on_success=lambda data: self.workflow_output.setPlainText(json.dumps(data, indent=2)),
+        )
+
+    def _build_memory_tab(self) -> None:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        form = QFormLayout()
+        self.memory_query = QLineEdit()
+        self.memory_conversation = QLineEdit()
+        self.memory_conversation.setPlaceholderText("Leave blank to search all conversations")
+        form.addRow("Search terms", self.memory_query)
+        form.addRow("Conversation ID (optional)", self.memory_conversation)
+        layout.addLayout(form)
+        search = QPushButton("Search local memory")
+        search.clicked.connect(self._search_memory)
+        layout.addWidget(search)
+        self.memory_output = QPlainTextEdit()
+        self.memory_output.setReadOnly(True)
+        layout.addWidget(self.memory_output)
+        self.tabs.addTab(page, "Memory")
+
+    def _search_memory(self) -> None:
+        query = self.memory_query.text().strip()
+        if not query:
+            return
+        params: dict[str, Any] = {"q": query}
+        conversation = self.memory_conversation.text().strip()
+        if conversation:
+            params["conversation_id"] = conversation
+        self._run(
+            self.client.get,
+            "/api/v1/memory/search",
+            params=params,
+            on_success=lambda data: self.memory_output.setPlainText(json.dumps(data, indent=2)),
+        )
+
+    def _build_tools_tab(self) -> None:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(QLabel("Tools can access only VYRON's restricted workspace. Every action needs approval."))
+        self.tool_name = QComboBox()
+        layout.addWidget(self.tool_name)
+        self.tool_arguments = QPlainTextEdit("{}")
+        self.tool_arguments.setPlaceholderText("Tool arguments as JSON")
+        layout.addWidget(self.tool_arguments, 1)
+        actions = QHBoxLayout()
+        refresh = QPushButton("Load tool catalog")
+        refresh.clicked.connect(self._load_tools)
+        execute = QPushButton("Review and execute tool")
+        execute.clicked.connect(self._execute_tool)
+        actions.addWidget(refresh)
+        actions.addWidget(execute)
+        layout.addLayout(actions)
+        self.tool_output = QPlainTextEdit()
+        self.tool_output.setReadOnly(True)
+        layout.addWidget(self.tool_output, 2)
+        self.tabs.addTab(page, "Approved Tools")
+        self._load_tools()
+
+    def _load_tools(self) -> None:
+        self._run(self.client.get, "/api/v1/tools", on_success=self._tools_ready)
+
+    def _tools_ready(self, data: dict[str, Any]) -> None:
+        self.tool_name.clear()
+        for name, details in data.get("tools", {}).items():
+            self.tool_name.addItem(f"{name} · {details.get('risk', 'unknown')} risk", name)
+
+    def _execute_tool(self) -> None:
+        name = str(self.tool_name.currentData() or "")
+        try:
+            arguments = json.loads(self.tool_arguments.toPlainText() or "{}")
+        except json.JSONDecodeError as exc:
+            QMessageBox.warning(self, "Invalid arguments", str(exc))
+            return
+        if not isinstance(arguments, dict):
+            QMessageBox.warning(self, "Invalid arguments", "Tool arguments must be a JSON object.")
+            return
+        review = json.dumps({"tool": name, "arguments": arguments}, indent=2)
+        answer = QMessageBox.question(
+            self,
+            "Confirm exact tool action",
+            "VYRON will execute this allowlisted action inside its workspace:\n\n" + review,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._run(
+            self.client.post,
+            f"/api/v1/tools/{name}/execute",
+            {"approved": True, "arguments": arguments},
+            on_success=lambda data: self.tool_output.setPlainText(json.dumps(data, indent=2)),
+        )
+
+    def closeEvent(self, event: Any) -> None:
+        self.client.close()
+        super().closeEvent(event)
+
+
+def run_desktop(client: VYRONClient) -> int:
+    application = QApplication.instance() or QApplication([])
+    window = MainWindow(client)
+    window.show()
+    return application.exec()
