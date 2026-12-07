@@ -52,6 +52,9 @@ class LiteRtLmInferenceProvider(
                 else InferenceResult.Success(reply)
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: OutOfMemoryError) {
+                releaseEngineOnWorker()
+                InferenceResult.InsufficientResources
             } catch (_: Exception) {
                 InferenceResult.RuntimeFailure
             }
@@ -69,6 +72,8 @@ class LiteRtLmInferenceProvider(
                     conversation?.close()
                     conversation = checkNotNull(engine).createConversation(conversationConfig(history))
                 }
+            } catch (_: OutOfMemoryError) {
+                releaseEngineOnWorker()
             } catch (_: Exception) {
                 conversation = null
             }
@@ -108,6 +113,21 @@ class LiteRtLmInferenceProvider(
         }
     }
 
+    private fun releaseEngineOnWorker() {
+        try {
+            conversation?.close()
+        } catch (_: Exception) {
+        } finally {
+            conversation = null
+            try {
+                engine?.close()
+            } catch (_: Exception) {
+            } finally {
+                engine = null
+            }
+        }
+    }
+
     /**
      * Queues cleanup behind any active generation so native objects are never
      * closed while a token stream is using them. Call from a lifecycle owner.
@@ -117,18 +137,7 @@ class LiteRtLmInferenceProvider(
         if (closed) return
         closed = true
         try {
-            executor.execute {
-                try {
-                    conversation?.close()
-                } finally {
-                    conversation = null
-                    try {
-                        engine?.close()
-                    } finally {
-                        engine = null
-                    }
-                }
-            }
+            executor.execute { releaseEngineOnWorker() }
         } finally {
             dispatcher.close()
             executor.shutdown()
