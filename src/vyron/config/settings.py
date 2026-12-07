@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     ollama_model: str = "llama3.2:3b"
     cloud_enabled: bool = False
     openai_api_key: str | None = None
-    cloud_model: str | None = None
+    cloud_model: str = "gpt-6.2-astra"
 
     model_config = SettingsConfigDict(env_prefix="VYRON_", env_file=".env", extra="ignore")
 
