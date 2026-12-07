@@ -8,6 +8,7 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import java.io.File
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
@@ -45,10 +46,12 @@ class LiteRtLmInferenceProvider(
                     output.append(chunk.toString())
                 }
                 val reply = output.toString().trim()
-                if (reply.isEmpty()) InferenceResult.InsufficientResources
+                if (reply.isEmpty()) InferenceResult.RuntimeFailure
                 else InferenceResult.Success(reply)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
-                InferenceResult.InsufficientResources
+                InferenceResult.RuntimeFailure
             }
         }
     }
@@ -83,16 +86,24 @@ class LiteRtLmInferenceProvider(
      * Queues cleanup behind any active generation so native objects are never
      * closed while a token stream is using them. Call from a lifecycle owner.
      */
+    @Synchronized
     override fun close() {
         if (closed) return
         closed = true
+        // Queue cleanup behind active generation; never block the lifecycle thread.
         try {
-            executor.submit {
-                conversation?.close()
-                conversation = null
-                engine?.close()
-                engine = null
-            }.get()
+            executor.execute {
+                try {
+                    conversation?.close()
+                } finally {
+                    conversation = null
+                    try {
+                        engine?.close()
+                    } finally {
+                        engine = null
+                    }
+                }
+            }
         } finally {
             dispatcher.close()
             executor.shutdown()
