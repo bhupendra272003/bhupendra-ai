@@ -3,6 +3,8 @@ package com.vyronai.mobile
 import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -345,6 +347,12 @@ private fun VyronMobileShell(
                     }) { Text(if (isWakeWordListening) "Stop Hey VYRON" else "Hey VYRON • app open") }
                 }
                 Text(voiceStatus, color = Color(0xFF91A0BA), fontSize = 10.sp)
+                TextButton(onClick = {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse("https://alphacephei.com/vosk/models"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }) { Text("Get offline language model", color = Color(0xFFD9B875), fontSize = 11.sp) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { showHistory = !showHistory },
