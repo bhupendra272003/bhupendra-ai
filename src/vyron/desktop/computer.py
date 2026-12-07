@@ -5,7 +5,7 @@ from __future__ import annotations
 import io
 from dataclasses import dataclass
 
-MAX_TYPED_CHARACTERS = 500
+MAX_TYPED_CHARACTERS = 200
 SCREENSHOT_MAX_AGE_SECONDS = 30
 
 
@@ -29,8 +29,8 @@ def validate_text(text: str) -> str:
         raise ValueError("Enter text before requesting a typing action.")
     if len(text) > MAX_TYPED_CHARACTERS:
         raise ValueError(f"Typing is limited to {MAX_TYPED_CHARACTERS} characters per approved action.")
-    if "\\x00" in text:
-        raise ValueError("Null characters are not allowed.")
+    if not text.isascii() or not all(character.isprintable() for character in text):
+        raise ValueError("Typing supports printable ASCII characters only in this version.")
     return text
 
 
@@ -54,6 +54,9 @@ def click_screen(x: int, y: int, width: int, height: int) -> None:
         raise RuntimeError("Install computer controls with: uv sync --extra computer") from exc
     pyautogui.FAILSAFE = True
     pyautogui.PAUSE = 0.1
+    current_width, current_height = pyautogui.size()
+    if (current_width, current_height) != (width, height):
+        raise ValueError("Screen dimensions changed after capture. Capture the screen again.")
     pyautogui.click(x=x, y=y)
 
 
@@ -65,4 +68,4 @@ def type_into_focused_control(text: str) -> None:
         raise RuntimeError("Install computer controls with: uv sync --extra computer") from exc
     pyautogui.FAILSAFE = True
     pyautogui.PAUSE = 0.1
-    pyautogui.write(text, interval=0.02)
+    pyautogui.write(text, interval=0.005)
