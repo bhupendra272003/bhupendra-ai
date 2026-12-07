@@ -12,12 +12,23 @@ class VoiceCommandRouterTest {
         assertEquals(VoiceCommand.OpenCamera, VoiceCommandRouter.parse("take a photo"))
     }
 
+    @Test fun parsesInstalledAppLaunchRequests() {
+        assertEquals(VoiceCommand.OpenApp("YouTube"), VoiceCommandRouter.parse("open YouTube"))
+        assertEquals(VoiceCommand.OpenApp("Cricfy"), VoiceCommandRouter.parse("start Cricfy"))
+        assertEquals(VoiceCommand.OpenApp("Instagram"), VoiceCommandRouter.parse("launch Instagram"))
+        assertEquals(VoiceCommand.OpenApp("whatsapp"), VoiceCommandRouter.parse("open WhatsApp Messenger"))
+        assertEquals(VoiceCommand.OpenApp("instagram"), VoiceCommandRouter.parse("open insta"))
+        assertNull(VoiceCommandRouter.parse("open Instagram and go to reels"))
+    }
+
     @Test fun parsesTimersWithUnitConversionAndBounds() {
         assertEquals(VoiceCommand.SetTimer(300), VoiceCommandRouter.parse("set timer for 5 minutes"))
         assertEquals(VoiceCommand.SetTimer(90), VoiceCommandRouter.parse("timer for 90 seconds"))
         assertEquals(VoiceCommand.SetTimer(3600), VoiceCommandRouter.parse("set timer for 1 hour"))
+        assertEquals(VoiceCommand.SetTimer(300), VoiceCommandRouter.parse("hey B-One set timer for 5 minutes"))
         assertNull(VoiceCommandRouter.parse("set timer for 0 seconds"))
         assertNull(VoiceCommandRouter.parse("set timer for 25 hours"))
+        assertNull(VoiceCommandRouter.parse("hey vyron set timer for 5 minutes"))
     }
 
     @Test fun dialCommandOnlyOpensDiallerWithDigits() {
