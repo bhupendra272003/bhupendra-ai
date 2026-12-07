@@ -1,0 +1,45 @@
+package com.vyronai.mobile.models
+
+import java.io.File
+import java.util.Properties
+
+class ModelAssetCatalog(private val modelsDirectory: File) {
+    fun listInstalled(): List<ModelAssetMetadata> {
+        if (!modelsDirectory.isDirectory) return emptyList()
+        return modelsDirectory.listFiles().orEmpty().asSequence()
+            .filter { it.isDirectory && !it.name.startsWith(".") }
+            .mapNotNull(::readMetadata)
+            .sortedByDescending { it.installedAtEpochMillis }.toList()
+    }
+
+    fun delete(modelId: String): Boolean {
+        if (!UUID_PATTERN.matches(modelId)) return false
+        val root = modelsDirectory.canonicalFile
+        val target = File(root, modelId).canonicalFile
+        if (target.parentFile != root || !target.isDirectory) return false
+        return target.deleteRecursively()
+    }
+
+    private fun readMetadata(directory: File): ModelAssetMetadata? = try {
+        val metadataFile = File(directory, "metadata.properties")
+        val modelFile = File(directory, "model.bin")
+        if (!metadataFile.isFile || !modelFile.isFile) return null
+        val properties = Properties()
+        metadataFile.inputStream().buffered().use { properties.load(it) }
+        val id = properties.getProperty("id") ?: return null
+        if (id != directory.name || !UUID_PATTERN.matches(id)) return null
+        val size = properties.getProperty("size_bytes")?.toLongOrNull() ?: return null
+        val digest = properties.getProperty("sha256") ?: return null
+        val installedAt = properties.getProperty("installed_at_epoch_millis")?.toLongOrNull() ?: return null
+        if (size <= 0 || modelFile.length() != size || !SHA256_PATTERN.matches(digest)) return null
+        ModelAssetMetadata(
+            id, properties.getProperty("display_name") ?: "Imported model",
+            size, digest, installedAt, properties.getProperty("status") ?: "UNKNOWN"
+        )
+    } catch (_: Exception) { null }
+
+    private companion object {
+        val UUID_PATTERN = Regex("^[a-f0-9-]{36}$")
+        val SHA256_PATTERN = Regex("^[a-f0-9]{64}$")
+    }
+}
