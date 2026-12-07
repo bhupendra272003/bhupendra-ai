@@ -85,7 +85,7 @@ class LocalConversationStore(
     }
 
     private fun readFile(file: File): LocalConversation {
-        require(file.length() in MIN_ENVELOPE_BYTES..MAX_ENVELOPE_BYTES) { "Invalid conversation file size" }
+        require(file.length() in MIN_ENVELOPE_BYTES.toLong()..MAX_ENVELOPE_BYTES.toLong()) { "Invalid conversation file size" }
         DataInputStream(file.inputStream().buffered()).use { input ->
             require(input.readInt() == MAGIC) { "Invalid conversation file" }
             require(input.readInt() == FORMAT_VERSION) { "Unsupported conversation format" }
