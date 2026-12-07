@@ -5,6 +5,8 @@ import org.vosk.Model
 import org.vosk.Recognizer
 import org.vosk.android.RecognitionListener
 import org.vosk.android.SpeechService
+import android.os.Handler
+import android.os.Looper
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -117,12 +119,20 @@ class OfflineVoiceSession(
         model = null
     }
 
-    override fun close() {
-        if (!closed.compareAndSet(false, true)) return
+    fun closeThen(onClosed: () -> Unit) {
+        if (!closed.compareAndSet(false, true)) {
+            Handler(Looper.getMainLooper()).post(onClosed)
+            return
+        }
         try {
-            executor.execute { releaseNative() }
+            executor.execute {
+                releaseNative()
+                Handler(Looper.getMainLooper()).post(onClosed)
+            }
         } finally {
             executor.shutdown()
         }
     }
+
+    override fun close() = closeThen { }
 }
