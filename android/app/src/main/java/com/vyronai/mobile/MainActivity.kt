@@ -366,15 +366,19 @@ private fun VyronMobileShell(
                                     provider.generateReply(prompt)
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
                                 } catch (_: Exception) {
-                                    InferenceResult.InsufficientResources
+                                    InferenceResult.RuntimeFailure
                                 }
                                 val reply = when (result) {
                                     is InferenceResult.Success -> result.text
                                     InferenceResult.ModelNotReady ->
                                         "The on-device model is not installed yet. Your message stayed on this device."
                                     InferenceResult.InsufficientResources ->
-                                        "The on-device assistant is currently unavailable because device resources are insufficient."
+                                        "The on-device assistant could not continue because device resources are insufficient."
+                                    InferenceResult.RuntimeFailure ->
+                                        "The local model could not start or generate a reply. Check that the model and manifest are compatible, then try again."
                                 }
                                 messages.add(ChatMessage(UUID.randomUUID().toString(), reply, false, System.currentTimeMillis()))
                                 try {
