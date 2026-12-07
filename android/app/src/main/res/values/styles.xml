@@ -1,0 +1,15 @@
+<resources>
+    <style name="Theme.Vyron" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#0B1020</item>
+        <item name="android:navigationBarColor">#0B1020</item>
+        <item name="android:windowBackground">#0B1020</item>
+    </style>
+    <style name="Theme.Vyron.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#0B1020</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/vyron_splash_mark</item>
+        <item name="windowSplashScreenBrandingImage">@drawable/vyron_splash_mark</item>
+        <item name="postSplashScreenTheme">@style/Theme.Vyron</item>
+    </style>
+</resources>
