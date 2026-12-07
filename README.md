@@ -4,23 +4,26 @@
 
 VYRON AI is an independent project and is not part of the VyronOS source tree. Future VyronOS integration will use a versioned local API/bridge.
 
-> Status: early foundation / Milestone 0. The current starter includes a loopback-only FastAPI service, a basic Ollama chat adapter, local SQLite message persistence, configuration, CLI scaffold, setup scripts, and tests. Cloud routing, agents, desktop UI, voice, vision, and computer control are planned—not implemented yet.
+> Status: Milestone 1 — dual-provider routing foundation. Ollama is the local default. An optional OpenAI Responses API adapter is available only when cloud is enabled in local configuration and the individual request explicitly carries cloud consent. The project is still an early foundation; memory, agents, desktop UI, voice, vision, and computer control are not implemented yet.
 
-## Features in this starter
+## Current capabilities
 
-- FastAPI health endpoint and chat endpoint
+- FastAPI health, provider-status, and chat endpoints
 - Local Ollama chat adapter
+- Optional OpenAI Responses API adapter
+- Cloud disabled by default and requires per-request consent
 - SQLite persistence for submitted user and assistant messages
 - Environment-based configuration
 - Loopback-only default binding
 - Windows PowerShell and Ubuntu setup scripts
-- Automated test foundation
+- Automated tests and Ruff linting in GitHub Actions
 
 ## Requirements
 
 - Python 3.12
 - [uv](https://docs.astral.sh/uv/)
 - Optional: [Ollama](https://ollama.com/) running locally with the configured model pulled
+- Optional cloud: an OpenAI API key, configured locally and never committed
 
 ## Setup — Windows PowerShell
 
@@ -42,11 +45,11 @@ uv run pytest -q
 uv run uvicorn vyron.api.app:app --host 127.0.0.1 --port 8765 --reload
 ```
 
-Open `http://127.0.0.1:8765/health` for health status and `http://127.0.0.1:8765/docs` for interactive API documentation.
+Open `http://127.0.0.1:8765/health` for health status, `http://127.0.0.1:8765/api/v1/providers` for provider availability, and `http://127.0.0.1:8765/docs` for interactive API documentation.
 
 ## Chat API
 
-Send a `POST` request to `/api/v1/chat`:
+Local request (default):
 
 ```json
 {
@@ -56,24 +59,31 @@ Send a `POST` request to `/api/v1/chat`:
 }
 ```
 
-The local provider expects Ollama at `http://127.0.0.1:11434` and the configured model to be available. The initial API only accepts the `ollama` provider. Cloud configuration fields are reserved for a later milestone and do not enable cloud execution in this starter.
+Cloud request (only after configuring cloud and consciously approving this request):
 
-## Configuration
+```json
+{
+  "message": "Explain this concept",
+  "conversation_id": "default",
+  "provider": "openai",
+  "cloud_consent": true
+}
+```
 
-Copy `.env.example` to `.env`. Common settings use the `VYRON_` prefix. Never commit `.env` or credentials.
+See [docs/DUAL_PROVIDER.md](docs/DUAL_PROVIDER.md) for setup and data-handling details.
 
 ## Security
 
 - The service binds to `127.0.0.1` by default. Do not expose it to a LAN or the public internet.
-- Cloud execution is not implemented in this milestone.
+- Cloud calls are disabled by default and require explicit per-request consent.
+- No automatic local-to-cloud fallback exists.
+- Never commit `.env`, credentials, local databases, logs, or personal data.
 - No arbitrary shell execution or unrestricted desktop control is included.
-- Runtime databases and logs are local and git-ignored.
-- See [SECURITY.md](SECURITY.md) before enabling future integrations.
 
 ## Roadmap
 
-1. Foundation and API stability
-2. Dual-provider AI brain with explicit cloud consent
+1. Foundation and API stability — complete
+2. Dual-provider AI brain and explicit cloud consent — foundation complete
 3. Memory and retrieval
 4. Permissioned tool execution
 5. Supervised multi-agent workflows
@@ -81,8 +91,6 @@ Copy `.env.example` to `.env`. Common settings use the `VYRON_` prefix. Never co
 7. Desktop interface
 8. Vision and computer interaction
 9. Optional VyronOS integration bridge
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for boundaries and design principles.
 
 ## VyronOS preservation rule
 

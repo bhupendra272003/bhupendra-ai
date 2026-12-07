@@ -1,6 +1,7 @@
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 import httpx
 from fastapi import FastAPI, HTTPException
@@ -8,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from vyron.config.settings import get_settings
 from vyron.providers.ollama import OllamaProvider
+from vyron.providers.openai_responses import OpenAIResponsesProvider
 
 settings = get_settings()
 
@@ -44,13 +46,14 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.2.0", lifespan=lifespan)
 
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     conversation_id: str = Field(default="default", min_length=1, max_length=128)
-    provider: str = Field(default="ollama", pattern="^ollama$")
+    provider: Literal["ollama", "openai"] = "ollama"
+    cloud_consent: bool = False
 
 
 class ChatResponse(BaseModel):
@@ -61,17 +64,55 @@ class ChatResponse(BaseModel):
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "vyron-ai", "version": "0.1.0"}
+    return {"status": "ok", "service": "vyron-ai", "version": "0.2.0"}
+
+
+@app.get("/api/v1/providers")
+async def providers() -> dict[str, object]:
+    return {
+        "local": {"name": "ollama", "available": True, "default": True},
+        "cloud": {
+            "name": "openai",
+            "enabled": settings.cloud_enabled and bool(settings.openai_api_key),
+            "requires_per_request_consent": True,
+        },
+    }
 
 
 @app.post("/api/v1/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest) -> ChatResponse:
+    if request.provider == "openai":
+        if not request.cloud_consent:
+            raise HTTPException(
+                status_code=403,
+                detail="Cloud consent is required for this request. No data was sent.",
+            )
+        if not settings.cloud_enabled:
+            raise HTTPException(
+                status_code=403,
+                detail="Cloud provider is disabled in VYRON configuration.",
+            )
+        if not settings.openai_api_key:
+            raise HTTPException(
+                status_code=503,
+                detail="OpenAI API key is not configured. No cloud request was made.",
+            )
+        provider = OpenAIResponsesProvider(
+            api_key=settings.openai_api_key,
+            model=settings.cloud_model,
+        )
+    else:
+        provider = OllamaProvider(settings.ollama_base_url, settings.ollama_model)
+
     db_path = settings.data_dir / "vyron.db"
     save_message(db_path, request.conversation_id, "user", request.message)
-    provider = OllamaProvider(settings.ollama_base_url, settings.ollama_model)
     try:
         reply = await provider.chat(request.message)
     except (httpx.HTTPError, RuntimeError) as exc:
-        raise HTTPException(status_code=502, detail=f"Local AI provider error: {exc}") from exc
+        raise HTTPException(status_code=502, detail=f"AI provider error: {exc}") from exc
     save_message(db_path, request.conversation_id, "assistant", reply)
-    return ChatResponse(conversation_id=request.conversation_id, provider="ollama", reply=reply)
+    return ChatResponse(
+        conversation_id=request.conversation_id,
+        provider=request.provider,
+        reply=reply,
+    )
