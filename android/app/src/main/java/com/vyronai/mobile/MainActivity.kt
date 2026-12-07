@@ -207,6 +207,9 @@ private fun VyronMobileShell(
     ) { uri ->
         if (uri != null) {
             scope.launch {
+                voiceSession?.close()
+                voiceSession = null
+                isWakeWordListening = false
                 voiceStatus = "Importing offline voice model…"
                 try {
                     voiceModelPath = voiceModelStore.importZip(uri)
