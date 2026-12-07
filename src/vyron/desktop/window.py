@@ -416,6 +416,26 @@ class MainWindow(QMainWindow):
 
 def run_desktop(client: VYRONClient) -> int:
     application = QApplication.instance() or QApplication([])
+    application.setStyle("Fusion")
+    application.setStyleSheet("""
+        QMainWindow, QWidget { background: #0b1020; color: #e8edf5; font-size: 13px; }
+        QTabWidget::pane { border: 1px solid #27334b; border-radius: 10px; }
+        QTabBar::tab { background: #151e32; color: #aebbd0; padding: 10px 18px;
+                       margin: 3px; border-radius: 7px; }
+        QTabBar::tab:selected { background: #263b5e; color: #ffffff; }
+        QLineEdit, QPlainTextEdit, QComboBox {
+            background: #111a2d; color: #edf3fc; border: 1px solid #2a3852;
+            border-radius: 7px; padding: 8px; selection-background-color: #315d91;
+        }
+        QPushButton { background: #244b78; color: #ffffff; border: 0;
+                      border-radius: 7px; padding: 9px 14px; font-weight: 600; }
+        QPushButton:hover { background: #30649b; }
+        QPushButton:pressed { background: #1b3a5e; }
+        QPushButton:disabled { background: #273247; color: #8492a8; }
+        QCheckBox { spacing: 8px; color: #c9d5e6; }
+        QStatusBar { background: #111a2d; color: #9fb0c8; }
+        QLabel { color: #dce6f4; }
+    """)
     window = MainWindow(client)
     window.show()
     return application.exec()
