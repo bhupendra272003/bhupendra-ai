@@ -14,14 +14,18 @@ import java.util.Locale
 
 /** Foreground-screen, microphone-permission-gated offline Vosk session. */
 
-/** Accepts common Vosk transcriptions of the short assistant wake phrase. */
+/** Extracts an optional command spoken in the same utterance as the wake phrase. */
 internal object WakePhraseMatcher {
-    fun matches(text: String): Boolean {
-        val normalized = text.lowercase(Locale.ROOT)
-            .replace(Regex("""[^a-z0-9]+"""), " ")
-            .trim()
-        return Regex("""\bhey\s+(?:b\s*one|bee\s+one|be\s+one)\b""")
-            .containsMatchIn(normalized)
+    private val pattern = Regex(
+        """\b(?:hey|hi)\s+(?:b[\s-]*one|bee\s+one|be\s+one|assistant)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun matches(text: String): Boolean = pattern.containsMatchIn(text)
+
+    fun commandAfter(text: String): String {
+        val match = pattern.find(text) ?: return ""
+        return text.substring(match.range.last + 1).trim().trimStart(',', ':', ';', '-', ' ')
     }
 }
 class OfflineVoiceSession(
@@ -30,7 +34,7 @@ class OfflineVoiceSession(
     private val onPartial: (String) -> Unit,
     private val onFinal: (String) -> Unit,
     private val wakeWordMode: Boolean = false,
-    private val onWakeWord: () -> Unit = {}
+    private val onWakeWord: (String) -> Unit = {}
 ) : AutoCloseable {
     private val executor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "vyron-offline-speech").apply { isDaemon = true }
@@ -110,7 +114,7 @@ class OfflineVoiceSession(
             }
             return
         }
-        if (WakePhraseMatcher.matches(text) && wakeTriggered.compareAndSet(false, true)) onWakeWord()
+        if (WakePhraseMatcher.matches(text) && wakeTriggered.compareAndSet(false, true)) onWakeWord(WakePhraseMatcher.commandAfter(text))
     }
 
     private fun parseText(json: String): String? = try {
