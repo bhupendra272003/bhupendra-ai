@@ -409,7 +409,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: Any) -> None:
         for task in list(self.tasks):
-            task.wait(3000)
+            task.wait()
         self.client.close()
         super().closeEvent(event)
 
