@@ -305,7 +305,7 @@ class MainWindow(QMainWindow):
     def _save_diagnostics_report(self) -> None:
         try:
             report = self._diagnostics_report_json()
-        except ValueError as exc:
+        except TypeError as exc:
             QMessageBox.information(self, "Diagnostics unavailable", str(exc))
             return
         filename, _ = QFileDialog.getSaveFileName(
