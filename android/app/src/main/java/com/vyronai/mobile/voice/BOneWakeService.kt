@@ -205,6 +205,7 @@ class BOneWakeService : Service() {
 
     override fun onDestroy() {
         stopping = true
+        getSharedPreferences("b_one_wake", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
         voiceSession?.close()
         voiceSession = null
         speechOutput?.close()
