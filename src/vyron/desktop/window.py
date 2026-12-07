@@ -88,6 +88,8 @@ class MainWindow(QMainWindow):
 
     def _task_failure(self, task: Task, error: str) -> None:
         self.statusBar().showMessage("Request failed", 5000)
+        if hasattr(self, "computer_analyze_button"):
+            self.computer_analyze_button.setEnabled(True)
         QMessageBox.warning(self, "VYRON request failed", error)
 
     def _task_finished(self, task: Task) -> None:
@@ -369,8 +371,8 @@ class MainWindow(QMainWindow):
             return
         prompt = (
             "Inspect this screenshot and identify visible interactive UI controls only. "
-            "Return ONLY JSON with this shape: {\\\"elements\\\":[{\\\"label\\\":\\\"short visible label\\\", "
-            "\\\"center_x\\\": integer, \\\"center_y\\\": integer}]} . "
+            "Return valid JSON only, with an elements array. Each element must have a short visible label, "
+            "center_x integer, and center_y integer. Do not include markdown fences. "
             f"Image dimensions are {capture.width} by {capture.height} pixels. "
             "Coordinates must be absolute pixel coordinates measured from the top-left corner. "
             "Include at most 20 candidates. Do not invent controls; return an empty elements array if uncertain. "
@@ -385,20 +387,22 @@ class MainWindow(QMainWindow):
         self.computer_vision_output.setPlainText("Inspecting this screenshot with the configured local Ollama vision model…")
         self._run(
             self.client.post, "/api/v1/vision/analyze", payload,
-            on_success=lambda data: self._computer_vision_ready(data, capture.width, capture.height),
+            on_success=lambda data: self._computer_vision_ready(data, capture),
         )
 
-    def _computer_vision_ready(self, data: dict[str, Any], width: int, height: int) -> None:
+    def _computer_vision_ready(self, data: dict[str, Any], capture: Any) -> None:
         self.computer_analyze_button.setEnabled(True)
+        if self._computer_capture is None or self._computer_capture.png_bytes != capture.png_bytes:
+            return
         analysis = str(data.get("analysis", ""))
         try:
             from vyron.desktop.vision import parse_ui_targets
-            targets = parse_ui_targets(analysis, width, height)
+            targets = parse_ui_targets(analysis, capture.width, capture.height)
         except ValueError as exc:
             self.computer_targets.clear()
             self.computer_targets.addItem("No parsed targets — review raw response")
             self.computer_targets.setEnabled(False)
-            self.computer_vision_output.setPlainText(f"{exc}\\n\\nRaw model response:\\n{analysis}")
+            self.computer_vision_output.setPlainText(f"{exc}\n\nRaw model response:\n{analysis}")
             return
         self.computer_targets.clear()
         for target in targets:
@@ -408,7 +412,7 @@ class MainWindow(QMainWindow):
             )
         self.computer_targets.setEnabled(bool(targets))
         self.computer_vision_output.setPlainText(
-            f"Local model: {data.get('model', 'configured vision model')}\\n"
+            f"Local model: {data.get('model', 'configured vision model')}\n"
             f"Found {len(targets)} candidate(s). These may be inaccurate. Review screenshot and coordinates manually."
         )
 
@@ -527,6 +531,10 @@ class MainWindow(QMainWindow):
             self._computer_capture_at = None
             self.computer_preview.setText("Capture cleared. Take a fresh screenshot before another action.")
             self.computer_dimensions.setText("No capture")
+            self.computer_targets.clear()
+            self.computer_targets.addItem("No visual targets yet")
+            self.computer_targets.setEnabled(False)
+            self.computer_vision_output.clear()
 
     def _computer_emergency_stop(self) -> None:
         self._computer_timer.stop()
