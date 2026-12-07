@@ -1,0 +1,102 @@
+package com.vyronai.mobile.models
+
+import java.io.ByteArrayInputStream
+import java.nio.file.Files
+import java.security.MessageDigest
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ModelAssetStoreTest {
+    private fun temporaryDirectory() = Files.createTempDirectory("vyron-model-test").toFile()
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    @Test
+    fun importsBytesAndPersistsVerifiedMetadata() = runTest {
+        val root = temporaryDirectory()
+        try {
+            val bytes = "small model fixture".toByteArray()
+            val store = ModelAssetStore(root, maximumModelBytes = 1024, minimumFreeBytes = 0) { 1234L }
+            val result = store.import(ByteArrayInputStream(bytes), "../untrusted/name.gguf", bytes.size.toLong(), sha256(bytes))
+            assertTrue(result is ModelImportResult.Imported)
+            val imported = result as ModelImportResult.Imported
+            assertEquals("name.gguf", imported.metadata.displayName)
+            assertEquals(bytes.size.toLong(), imported.metadata.sizeBytes)
+            assertEquals(sha256(bytes), imported.metadata.sha256)
+            assertEquals("VERIFIED", imported.metadata.status)
+            assertTrue(imported.modelFile.readBytes().contentEquals(bytes))
+            assertTrue(java.io.File(imported.modelFile.parentFile, "metadata.properties").isFile)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsEmptyFileAndLeavesNoStagingDirectory() = runTest {
+        val root = temporaryDirectory()
+        try {
+            val store = ModelAssetStore(root, 1024, 0)
+            val result = store.import(ByteArrayInputStream(byteArrayOf()), "empty.gguf")
+            assertEquals(ModelImportResult.Rejected(RejectionReason.EMPTY_FILE), result)
+            assertTrue(root.listFiles().orEmpty().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsFileLargerThanConfiguredLimit() = runTest {
+        val root = temporaryDirectory()
+        try {
+            val store = ModelAssetStore(root, maximumModelBytes = 3, minimumFreeBytes = 0)
+            val result = store.import(ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)), "large.gguf")
+            assertEquals(ModelImportResult.Rejected(RejectionReason.MODEL_TOO_LARGE), result)
+            assertTrue(root.listFiles().orEmpty().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsExpectedDigestMismatchAndCleansStagingFiles() = runTest {
+        val root = temporaryDirectory()
+        try {
+            val store = ModelAssetStore(root, 1024, 0)
+            val result = store.import(ByteArrayInputStream(byteArrayOf(1, 2, 3)), "wrong.gguf", expectedSha256 = "0".repeat(64))
+            assertEquals(ModelImportResult.Rejected(RejectionReason.SHA256_MISMATCH), result)
+            assertFalse(root.listFiles().orEmpty().any { it.name.endsWith(".importing") })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsInvalidExpectedDigestBeforeCopying() = runTest {
+        val root = temporaryDirectory()
+        try {
+            val store = ModelAssetStore(root, 1024, 0)
+            val result = store.import(ByteArrayInputStream(byteArrayOf(1)), "model.gguf", expectedSha256 = "not-a-digest")
+            assertEquals(ModelImportResult.Rejected(RejectionReason.INVALID_EXPECTED_SHA256), result)
+            assertTrue(root.listFiles().orEmpty().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsDeclaredSizeOverLimitBeforeCopying() = runTest {
+        val root = temporaryDirectory()
+        try {
+            val store = ModelAssetStore(root, maximumModelBytes = 10, minimumFreeBytes = 0)
+            val result = store.import(ByteArrayInputStream(byteArrayOf(1)), "large.gguf", declaredSizeBytes = 11)
+            assertEquals(ModelImportResult.Rejected(RejectionReason.MODEL_TOO_LARGE), result)
+            assertTrue(root.listFiles().orEmpty().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+}
