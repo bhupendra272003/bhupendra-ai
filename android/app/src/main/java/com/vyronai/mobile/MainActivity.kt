@@ -25,10 +25,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,8 +52,16 @@ import com.vyronai.mobile.inference.InferenceResult
 import com.vyronai.mobile.inference.UnavailableInferenceProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.io.File
+import java.util.UUID
+import com.vyronai.mobile.chat.AndroidKeystoreConversationKeyProvider
+import com.vyronai.mobile.chat.AesGcmConversationCipher
+import com.vyronai.mobile.chat.LocalConversationStore
+import com.vyronai.mobile.chat.LocalChatMessage
+import com.vyronai.mobile.chat.LocalConversation
+import com.vyronai.mobile.chat.LocalMessageRole
 
-private data class ChatMessage(val text: String, val fromUser: Boolean)
+private data class ChatMessage(val id: String, val text: String, val fromUser: Boolean, val createdAtEpochMs: Long)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,23 +72,91 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun VyronMobileShell(onOpenModels: () -> Unit, onOpenDiagnostics: () -> Unit, onOpenAbout: () -> Unit, provider: InferenceProvider = UnavailableInferenceProvider()) {
-    val messages = remember {
-        mutableStateListOf(
-            ChatMessage(
-                "Welcome. The Android app shell is running locally. The on-device AI model is not integrated yet.",
-                fromUser = false
-            )
+private fun VyronMobileShell(
+    onOpenModels: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
+    onOpenAbout: () -> Unit,
+    provider: InferenceProvider = UnavailableInferenceProvider()
+) {
+    val context = LocalContext.current
+    val store = remember(context) {
+        LocalConversationStore(
+            File(context.filesDir, "conversations"),
+            AesGcmConversationCipher(AndroidKeystoreConversationKeyProvider())
         )
     }
+    val messages = remember { mutableStateListOf<ChatMessage>() }
+    var conversationId by remember { mutableStateOf(UUID.randomUUID().toString()) }
+    var conversationCreatedAt by remember { mutableStateOf(System.currentTimeMillis()) }
+    var history by remember { mutableStateOf<List<LocalConversation>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
+    var isHistoryLoading by remember { mutableStateOf(true) }
+    var showHistory by remember { mutableStateOf(false) }
+    var showDeleteAllConfirmation by remember { mutableStateOf(false) }
+    var storageNotice by remember { mutableStateOf("Conversation history is stored only on this device.") }
     val scope = rememberCoroutineScope()
+
+    suspend fun refreshHistory() {
+        history = store.readAll()
+    }
+
+    suspend fun persistCurrentConversation() {
+        if (messages.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val firstUserText = messages.firstOrNull { it.fromUser }?.text.orEmpty()
+        val title = firstUserText.take(48).ifBlank { "New conversation" }
+        val localMessages = messages.map {
+            LocalChatMessage(
+                id = it.id,
+                role = if (it.fromUser) LocalMessageRole.USER else LocalMessageRole.ASSISTANT,
+                text = it.text,
+                createdAtEpochMs = it.createdAtEpochMs
+            )
+        }
+        store.save(
+            LocalConversation(
+                id = conversationId,
+                title = title,
+                createdAtEpochMs = conversationCreatedAt,
+                updatedAtEpochMs = now,
+                messages = localMessages
+            )
+        )
+        refreshHistory()
+        storageNotice = "Saved securely on this device."
+    }
+
+    LaunchedEffect(store) {
+        try {
+            val saved = store.readAll()
+            history = saved
+            val latest = saved.firstOrNull()
+            if (latest != null) {
+                conversationId = latest.id
+                conversationCreatedAt = latest.createdAtEpochMs
+                messages.clear()
+                messages.addAll(latest.messages.map {
+                    ChatMessage(
+                        id = it.id,
+                        text = it.text,
+                        fromUser = it.role == LocalMessageRole.USER,
+                        createdAtEpochMs = it.createdAtEpochMs
+                    )
+                })
+                storageNotice = "Your latest conversation was restored from this device."
+            }
+        } catch (_: Exception) {
+            storageNotice = "Saved history could not be opened. Existing encrypted files were left untouched."
+        } finally {
+            isHistoryLoading = false
+        }
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0B1020)) {
         Column(
             modifier = Modifier.fillMaxSize().padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -92,17 +172,113 @@ private fun VyronMobileShell(onOpenModels: () -> Unit, onOpenDiagnostics: () -> 
                         Text("PRIVATE • OFFLINE-FIRST AI ASSISTANT", color = Color(0xFF8EA2C9), fontSize = 9.sp, letterSpacing = 1.sp)
                     }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(onClick = onOpenModels, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Models") }
+                    Button(onClick = onOpenDiagnostics, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Device") }
+                    Button(onClick = onOpenAbout, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("About") }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onOpenModels, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Manage models") }
-                    Button(onClick = onOpenDiagnostics, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Device info") }; Button(onClick = onOpenAbout, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("About") }
+                    Button(
+                        onClick = { showHistory = !showHistory },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))
+                    ) { Text(if (showHistory) "Close history" else "History (${history.size})") }
+                    Button(
+                        onClick = {
+                            conversationId = UUID.randomUUID().toString()
+                            conversationCreatedAt = System.currentTimeMillis()
+                            messages.clear()
+                            showHistory = false
+                            storageNotice = "New conversation. It will be saved after your first message."
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF245C58))
+                    ) { Text("New chat") }
                 }
             }
+
+            if (showHistory) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF17233B)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("ON-DEVICE HISTORY", color = Color(0xFFD9B875), fontWeight = FontWeight.Bold)
+                            TextButton(onClick = { showDeleteAllConfirmation = true }, enabled = history.isNotEmpty()) {
+                                Text("Delete all", color = Color(0xFFFFB4A9))
+                            }
+                        }
+                        if (history.isEmpty()) {
+                            Text("No saved conversations yet.", color = Color(0xFFD4DDF0), fontSize = 12.sp)
+                        } else {
+                            LazyColumn(modifier = Modifier.height(130.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                items(history, key = { it.id }) { item ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().background(Color(0xFF202F49), RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        TextButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    try {
+                                                        val selected = store.read(item.id) ?: return@launch
+                                                        conversationId = selected.id
+                                                        conversationCreatedAt = selected.createdAtEpochMs
+                                                        messages.clear()
+                                                        messages.addAll(selected.messages.map {
+                                                            ChatMessage(it.id, it.text, it.role == LocalMessageRole.USER, it.createdAtEpochMs)
+                                                        })
+                                                        showHistory = false
+                                                        storageNotice = "Conversation restored from this device."
+                                                    } catch (_: Exception) {
+                                                        storageNotice = "This conversation could not be decrypted or restored."
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(item.title, color = Color.White, maxLines = 1)
+                                        }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                try {
+                                                    store.delete(item.id)
+                                                    refreshHistory()
+                                                    if (conversationId == item.id) {
+                                                        conversationId = UUID.randomUUID().toString()
+                                                        conversationCreatedAt = System.currentTimeMillis()
+                                                        messages.clear()
+                                                    }
+                                                    storageNotice = "Conversation deleted from this device."
+                                                } catch (_: Exception) {
+                                                    storageNotice = "Could not delete this conversation."
+                                                }
+                                            }
+                                        }) { Text("Delete", color = Color(0xFFFFB4A9)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17233B)), shape = RoundedCornerShape(16.dp)) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("OFFLINE APP SHELL", color = Color(0xFF70D6B2), fontWeight = FontWeight.Bold)
+                    Text("No network permission is declared. AI model: not installed. This build tests the native interface and local history.", color = Color(0xFFD4DDF0), fontSize = 12.sp)
+                    Text(storageNotice, color = Color(0xFFD9B875), fontSize = 11.sp)
+                }
+            }
+
+            if (messages.isEmpty()) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF18243A))) {
                     Text(
-                        "No network permission is declared. AI model: not installed. This build tests the native interface only.",
-                        color = Color(0xFFD4DDF0), fontSize = 13.sp
+                        "Welcome to VYRON AI. Start a conversation; your messages will be encrypted and saved on this device.",
+                        modifier = Modifier.padding(14.dp),
+                        color = Color(0xFFD4DDF0),
+                        fontSize = 13.sp
                     )
                 }
             }
@@ -110,7 +286,9 @@ private fun VyronMobileShell(onOpenModels: () -> Unit, onOpenDiagnostics: () -> 
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(messages) { message -> MessageBubble(message) }
+                items(messages, key = { it.id }) { message ->
+                    MessageBubble(ChatMessage(message.id, message.text, message.fromUser, message.createdAtEpochMs))
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().background(Color(0xFF17233B), RoundedCornerShape(18.dp)).padding(8.dp),
@@ -128,14 +306,20 @@ private fun VyronMobileShell(onOpenModels: () -> Unit, onOpenDiagnostics: () -> 
                     }
                 )
                 Button(
-                    enabled = draft.isNotBlank() && !isGenerating,
+                    enabled = draft.isNotBlank() && !isGenerating && !isHistoryLoading,
                     onClick = {
                         val prompt = draft.trim()
                         if (prompt.isNotEmpty()) {
-                            messages.add(ChatMessage(prompt, fromUser = true))
+                            val now = System.currentTimeMillis()
+                            messages.add(ChatMessage(UUID.randomUUID().toString(), prompt, true, now))
                             draft = ""
                             isGenerating = true
                             scope.launch {
+                                try {
+                                    persistCurrentConversation()
+                                } catch (_: Exception) {
+                                    storageNotice = "Could not save this message. Check device storage."
+                                }
                                 val result = try {
                                     provider.generateReply(prompt)
                                 } catch (cancelled: CancellationException) {
@@ -150,21 +334,53 @@ private fun VyronMobileShell(onOpenModels: () -> Unit, onOpenDiagnostics: () -> 
                                     InferenceResult.InsufficientResources ->
                                         "The on-device assistant is currently unavailable because device resources are insufficient."
                                 }
-                                messages.add(ChatMessage(reply, fromUser = false))
+                                messages.add(ChatMessage(UUID.randomUUID().toString(), reply, false, System.currentTimeMillis()))
+                                try {
+                                    persistCurrentConversation()
+                                } catch (_: Exception) {
+                                    storageNotice = "Reply is visible, but the conversation could not be saved."
+                                }
                                 isGenerating = false
                             }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2D7D70))
-                ) { Text(if (isGenerating) "Working…" else "Send") }
+                ) { Text(if (isHistoryLoading) "Loading…" else if (isGenerating) "Working…" else "Send") }
             }
-            Spacer(Modifier.height(2.dp))
             Text(
                 "VYRON AI  •  A BCR GROUP PRODUCT  •  EARLY BUILD",
                 modifier = Modifier.align(Alignment.CenterHorizontally),
                 color = Color(0xFF657493), fontSize = 10.sp, letterSpacing = 1.sp
             )
         }
+    }
+
+    if (showDeleteAllConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAllConfirmation = false },
+            title = { Text("Delete all local history?") },
+            text = { Text("This permanently deletes saved conversations and the encryption key from this app on this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteAllConfirmation = false
+                    scope.launch {
+                        try {
+                            store.deleteAll()
+                            history = emptyList()
+                            messages.clear()
+                            conversationId = UUID.randomUUID().toString()
+                            conversationCreatedAt = System.currentTimeMillis()
+                            storageNotice = "All saved history and its encryption key were deleted."
+                        } catch (_: Exception) {
+                            storageNotice = "Could not fully delete local history."
+                        }
+                    }
+                }) { Text("Delete all", color = Color(0xFFB3261E)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAllConfirmation = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
