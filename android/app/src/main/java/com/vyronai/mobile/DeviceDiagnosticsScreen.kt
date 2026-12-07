@@ -61,7 +61,7 @@ private fun formatGiB(bytes: Long): String =
  * Deliberately excludes manufacturer/model, total RAM, total storage, and identifiers.
  */
 private fun buildShareableReport(info: DeviceDiagnostics): String = buildString {
-    appendLine("VYRON AI — SAFE DEVICE READINESS SUMMARY")
+    appendLine("BHUPENDRA'S AI — SAFE DEVICE READINESS SUMMARY")
     appendLine("Android version: ${info.androidVersion}")
     appendLine("Android API: ${info.apiLevel}")
     appendLine("Supported ABIs: ${info.supportedAbis}")
@@ -105,7 +105,7 @@ fun DeviceDiagnosticsScreen(context: Context, onBack: () -> Unit) {
                 onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(
-                        ClipData.newPlainText("VYRON AI safe device readiness summary", buildShareableReport(info))
+                        ClipData.newPlainText("Bhupendra's AI safe device readiness summary", buildShareableReport(info))
                     )
                     Toast.makeText(context, "Safe technical summary copied.", Toast.LENGTH_LONG).show()
                 },
