@@ -16,8 +16,9 @@ def main() -> None:
         # PyInstaller and direct source invocation both need the src/ package root.
         sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-    from vyron.cli import desktop
     import typer
+
+    from vyron.cli import desktop
 
     try:
         desktop()
