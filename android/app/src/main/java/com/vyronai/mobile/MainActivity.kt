@@ -185,16 +185,29 @@ private fun VyronMobileShell(
                 isWakeWordListening = false
             },
             wakeWordMode = wakeWordMode,
-            onWakeWord = {
-                voiceStatus = "Hey B-One detected. Say your command now."
+            onWakeWord = { commandAfterWake ->
+                voiceStatus = "B-One wake phrase detected."
                 val previousSession = voiceSession
                 voiceSession = null
                 isWakeWordListening = false
-                if (previousSession != null) {
-                    previousSession.closeThen { startVoiceCapture(false) }
-                } else {
-                    startVoiceCapture(false)
+                val continueAfterWake = {
+                    if (commandAfterWake.isNotBlank()) {
+                        val reply = VoiceCommandRouter.execute(context, commandAfterWake)
+                        if (reply != null) {
+                            voiceStatus = reply
+                            if (speakReplies) speechOutput.speak(reply)
+                        } else {
+                            draft = listOf(draft.trim(), commandAfterWake.trim())
+                                .filter { it.isNotBlank() }.joinToString(" ")
+                            voiceStatus = "Command captured. Review it and tap Send."
+                        }
+                    } else {
+                        voiceStatus = "Hey B-One detected. Say your command now."
+                        startVoiceCapture(false)
+                    }
                 }
+                if (previousSession != null) previousSession.closeThen(continueAfterWake)
+                else continueAfterWake()
             }
         )
         isWakeWordListening = wakeWordMode
