@@ -35,7 +35,7 @@ VYRON AI is an independent project and is not part of the VyronOS source tree. F
 - [uv](https://docs.astral.sh/uv/)
 - Optional: [Ollama](https://ollama.com/) running locally with the configured model pulled
 - Optional cloud: an OpenAI API key, configured locally and never committed
-- Optional desktop: install with `uv sync --extra desktop`
+- Optional desktop: install with `uv sync --extra desktop`; Windows portable build: `uv sync --extra desktop --extra packaging` via `scripts/build_windows.ps1`
 - Optional computer interaction: install with `uv sync --extra desktop --extra computer`
 - Optional voice: install with `uv sync --extra voice`; the first transcription downloads the chosen local Whisper model
 
@@ -68,6 +68,7 @@ Install the optional GUI and voice extras:
 ```powershell
 uv sync --extra desktop --extra voice
 uv run vyron desktop
+# or: uv run vyron-desktop
 ```
 
 The desktop command starts the API bound to `127.0.0.1` if one is not already running, then opens the PySide6 window. The initial interface includes:
@@ -80,7 +81,7 @@ The desktop command starts the API bound to `127.0.0.1` if one is not already ru
 - Vision tab for local PNG/JPEG/WebP image analysis through the configured Ollama vision model.
 - Computer Control tab for on-demand screenshot preview, local UI target suggestions, and one-action-at-a-time approved clicking or typing; install the separate computer extra to enable it.
 
-The app does not open the microphone automatically or run background listening. Tool execution and workflow execution remain separate explicit approvals. The Integrations tab manages local bridge clients using a session-only administrator token; client credentials are displayed once and revocation requires confirmation. See [docs/DESKTOP_APP.md](docs/DESKTOP_APP.md), [docs/LOCAL_COMPUTER_CONTROL.md](docs/LOCAL_COMPUTER_CONTROL.md), and [docs/LOCAL_VISUAL_UI.md](docs/LOCAL_VISUAL_UI.md).
+The app does not open the microphone automatically or run background listening. Tool execution and workflow execution remain separate explicit approvals. The Integrations tab manages local bridge clients using a session-only administrator token; client credentials are displayed once and revocation requires confirmation. For a Windows portable folder build, run `./scripts/build_windows.ps1` in PowerShell on Windows. The `windows-desktop` GitHub Actions workflow can also build a temporary ZIP artifact manually or on a `v*` tag; it is not yet an installer or signed release. See [docs/DESKTOP_APP.md](docs/DESKTOP_APP.md), [docs/LOCAL_COMPUTER_CONTROL.md](docs/LOCAL_COMPUTER_CONTROL.md), and [docs/LOCAL_VISUAL_UI.md](docs/LOCAL_VISUAL_UI.md).
 
 ## Local vision
 
@@ -157,6 +158,7 @@ Cloud requests require per-request consent, cloud enabled in local configuration
 11. Visual UI understanding — local suggestion-only foundation complete
 12. Optional VyronOS integration bridge — authenticated read-only foundation (disabled by default)
 13. Integration client registration, revocation, and connection heartbeat management — foundation complete\n14. Desktop integration manager — client administration UI with session-only admin credentials
+15. Windows portable desktop packaging — first PyInstaller bundle and repeatable CI build
 
 ## Optional integration bridge
 

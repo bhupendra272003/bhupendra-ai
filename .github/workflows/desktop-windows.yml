@@ -1,0 +1,37 @@
+name: windows-desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags:
+      - "v*"
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build portable desktop folder
+        shell: pwsh
+        run: ./scripts/build_windows.ps1
+      - name: Package portable ZIP
+        shell: pwsh
+        run: Compress-Archive -Path "dist/VYRON-AI/*" -DestinationPath "dist/VYRON-AI-windows-portable.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VYRON-AI-windows-portable
+          path: dist/VYRON-AI-windows-portable.zip
+          if-no-files-found: error
+          retention-days: 14

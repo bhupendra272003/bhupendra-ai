@@ -22,10 +22,12 @@ mcp = ["mcp[cli]"]
 desktop = ["PySide6>=6.7"]
 computer = ["PyAutoGUI>=0.9.54", "Pillow>=10"]
 voice = ["faster-whisper>=1.0", "pyttsx3>=2.90"]
+packaging = ["pyinstaller>=6.10"]
 dev = ["pytest", "pytest-asyncio", "ruff", "httpx"]
 
 [project.scripts]
 vyron = "vyron.cli:app"
+vyron-desktop = "vyron.desktop.launcher:main"
 
 [build-system]
 requires = ["hatchling"]
