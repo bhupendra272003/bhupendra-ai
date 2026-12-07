@@ -1,6 +1,7 @@
 import base64
 import binascii
 import json
+import os
 import re
 import sqlite3
 import uuid
@@ -195,7 +196,7 @@ def diagnostics() -> dict[str, object]:
             database_integrity = "error"
 
     workspace_exists = workspace_path.is_dir()
-    workspace_writable = workspace_exists and __import__("os").access(workspace_path, __import__("os").W_OK)
+    workspace_writable = workspace_exists and os.access(workspace_path, os.W_OK)
     storage_ready = database_integrity == "ok" and workspace_writable
 
     return {
