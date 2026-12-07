@@ -32,6 +32,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -281,7 +282,6 @@ private fun VyronMobileShell(
                     Button(onClick = onOpenModels, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Models") }
                     Button(onClick = onOpenDiagnostics, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Device") }
                     Button(onClick = onOpenAbout, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("About") }
-                    OutlinedButton(onClick = { voiceModelPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) }) { Text("Voice model") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
@@ -290,9 +290,9 @@ private fun VyronMobileShell(
                     }) { Text(if (speakReplies) "Voice replies ON" else "Voice replies OFF") }
                     OutlinedButton(onClick = {
                         if (voiceSession != null) {
-                            voiceSession?.stop()
                             voiceSession?.close()
                             voiceSession = null
+                            voiceStatus = "Microphone stopped."
                         } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                             startVoiceCapture()
                         } else {
