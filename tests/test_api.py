@@ -14,7 +14,58 @@ def test_health_endpoint() -> None:
         response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
-    assert response.json()["version"] == "0.9.0"
+    assert response.json()["version"] == "0.10.0"
+
+
+
+def test_diagnostics_reports_local_models_and_storage_without_secrets(tmp_path: Path, monkeypatch) -> None:
+    data_dir = tmp_path / "private-data"
+    monkeypatch.setattr(app_module.settings, "data_dir", data_dir)
+    monkeypatch.setattr(app_module.settings, "ollama_model", "llama3.2:3b")
+    monkeypatch.setattr(app_module.settings, "ollama_vision_model", "llava:7b")
+    monkeypatch.setattr(app_module.settings, "openai_api_key", "must-not-leak")
+    app_module.init_database(data_dir / "vyron.db")
+    (data_dir / "workspace").mkdir()
+    monkeypatch.setattr(
+        app_module, "inspect_ollama",
+        lambda url, timeout=3.0: {
+            "ok": True, "version": "0.5.0",
+            "models": ["llama3.2:3b", "llava:7b"], "error": "",
+        },
+    )
+    with TestClient(app) as client:
+        response = client.get("/api/v1/diagnostics")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["overall"] == "ready"
+    assert payload["ollama"]["chat_model_status"] == "available"
+    assert payload["vision"]["status"] == "available"
+    assert payload["storage"]["database"]["integrity"] == "ok"
+    assert payload["storage"]["workspace"]["writable"] is True
+    assert "must-not-leak" not in response.text
+    assert str(data_dir) not in response.text
+
+
+def test_diagnostics_reports_missing_local_model_and_storage(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "missing-data")
+    monkeypatch.setattr(app_module.settings, "ollama_model", "missing-model")
+    monkeypatch.setattr(
+        app_module, "inspect_ollama",
+        lambda url, timeout=3.0: {
+            "ok": False, "version": "", "models": [], "error": "not reachable",
+        },
+    )
+    with TestClient(app) as client:
+        response = client.get("/api/v1/diagnostics")
+    payload = response.json()
+    assert response.status_code == 200
+    assert payload["overall"] == "attention"
+    assert payload["ollama"]["status"] == "unavailable"
+    assert payload["ollama"]["chat_model_status"] == "missing"
+    # The API startup lifecycle initializes its local database and workspace.
+    assert payload["storage"]["database"]["exists"] is True
+    assert payload["storage"]["database"]["integrity"] == "ok"
+    assert payload["storage"]["workspace"]["exists"] is True
 
 
 def test_provider_status_reports_cloud_off_by_default() -> None:

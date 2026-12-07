@@ -58,6 +58,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.tabs)
         self.statusBar().showMessage("Connecting to local VYRON API…")
         self._build_onboarding_tab()
+        self._build_diagnostics_tab()
         self._build_chat_tab()
         self._build_vision_tab()
         self._build_computer_tab()
@@ -68,6 +69,7 @@ class MainWindow(QMainWindow):
         self._run(self.client.get, "/health", on_success=self._health_ready)
         self._run(self.client.get, "/api/v1/providers", on_success=self._providers_ready)
         self._check_ollama()
+        self._refresh_diagnostics()
 
     def _run(
         self,
@@ -216,6 +218,60 @@ class MainWindow(QMainWindow):
             "Your Ollama address and preferred model were saved without changing other .env values. "
             "Restart VYRON AI for the running API to load the new settings.",
         )
+
+    def _build_diagnostics_tab(self) -> None:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(QLabel(
+            "Read-only system checks for this VYRON installation. Diagnostics contact only "
+            "the local Ollama service and inspect local storage; no credentials or file paths are shown."
+        ))
+        self.diagnostics_summary = QLabel("Diagnostics have not run yet.")
+        self.diagnostics_summary.setWordWrap(True)
+        layout.addWidget(self.diagnostics_summary)
+        refresh = QPushButton("Refresh system diagnostics")
+        refresh.clicked.connect(self._refresh_diagnostics)
+        layout.addWidget(refresh)
+        self.diagnostics_output = QPlainTextEdit()
+        self.diagnostics_output.setReadOnly(True)
+        self.diagnostics_output.setPlaceholderText("API, Ollama, models, database and workspace readiness will appear here.")
+        layout.addWidget(self.diagnostics_output, 1)
+        layout.addWidget(QLabel(
+            "This screen never repairs files, changes settings, downloads models, enables cloud access, "
+            "or sends diagnostics to a remote service."
+        ))
+        self.tabs.addTab(page, "System Diagnostics")
+
+    def _refresh_diagnostics(self) -> None:
+        self.diagnostics_summary.setText("Checking local API, Ollama and storage readiness…")
+        self._run(
+            self.client.get,
+            "/api/v1/diagnostics",
+            on_success=self._diagnostics_ready,
+        )
+
+    def _diagnostics_ready(self, data: dict[str, Any]) -> None:
+        overall = str(data.get("overall", "attention")).upper()
+        self.diagnostics_summary.setText(f"Overall system status: {overall}")
+        api = data.get("api", {})
+        ollama = data.get("ollama", {})
+        vision = data.get("vision", {})
+        storage = data.get("storage", {})
+        database = storage.get("database", {})
+        workspace = storage.get("workspace", {})
+        lines = [
+            f"API: {api.get('status', 'unknown')} · version {api.get('version', 'unknown')}",
+            f"Ollama service: {ollama.get('status', 'unknown')} · version {ollama.get('version') or 'not detected'}",
+            f"Installed local models: {ollama.get('installed_model_count', 0)}",
+            f"Chat model ({ollama.get('chat_model') or 'not configured'}): {ollama.get('chat_model_status', 'unknown')}",
+            f"Vision model ({vision.get('model') or 'not configured'}): {vision.get('status', 'unknown')}",
+            f"SQLite database: {'present' if database.get('exists') else 'missing'} · integrity {database.get('integrity', 'unknown')} · {database.get('size_bytes', 0)} bytes",
+            f"Workspace: {'present' if workspace.get('exists') else 'missing'} · {'writable' if workspace.get('writable') else 'not writable'}",
+            f"Storage status: {storage.get('status', 'unknown')}",
+            "",
+            "Privacy: local checks only. No credentials or absolute paths are returned.",
+        ]
+        self.diagnostics_output.setPlainText("\n".join(lines))
 
     def _build_chat_tab(self) -> None:
         page = QWidget()
