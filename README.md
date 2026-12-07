@@ -20,7 +20,8 @@ VYRON AI is an independent project and is not part of the VyronOS source tree. F
 - Workspace-scoped file listing, UTF-8 text reading, and safe new-file creation
 - SQLite audit trail for approved, rejected, and denied tool attempts
 - Optional local voice transcription (faster-whisper CPU) and speech output (installed OS voices)
-- Optional PySide6 desktop interface for chat, voice, local image analysis, workflows, memory, and approved tools
+- Optional PySide6 desktop interface for chat, voice, local image analysis, supervised computer interaction, workflows, memory, and approved tools
+- On-demand screenshot preview and individually approved single-click or bounded text-entry actions (optional computer extra)
 - Local image understanding through a separately configured Ollama vision model (PNG, JPEG, WebP; up to 5 MiB)
 - Cloud disabled by default; no automatic local-to-cloud fallback
 - Environment-based configuration and loopback-only default binding
@@ -34,6 +35,7 @@ VYRON AI is an independent project and is not part of the VyronOS source tree. F
 - Optional: [Ollama](https://ollama.com/) running locally with the configured model pulled
 - Optional cloud: an OpenAI API key, configured locally and never committed
 - Optional desktop: install with `uv sync --extra desktop`
+- Optional computer interaction: install with `uv sync --extra desktop --extra computer`
 - Optional voice: install with `uv sync --extra voice`; the first transcription downloads the chosen local Whisper model
 
 ## Setup — Windows PowerShell
@@ -75,8 +77,9 @@ The desktop command starts the API bound to `127.0.0.1` if one is not already ru
 - Tool catalog and a confirmation dialog showing the exact tool name and arguments before execution.
 - Optional local audio transcription into the chat composer and speech playback of the latest reply.
 - Vision tab for local PNG/JPEG/WebP image analysis through the configured Ollama vision model.
+- Computer Control tab for on-demand screenshot preview and one-action-at-a-time approved clicking or typing; install the separate computer extra to enable it.
 
-The app does not open the microphone automatically or run background listening. Tool execution and workflow execution remain separate explicit approvals. See [docs/DESKTOP_APP.md](docs/DESKTOP_APP.md).
+The app does not open the microphone automatically or run background listening. Tool execution and workflow execution remain separate explicit approvals. See [docs/DESKTOP_APP.md](docs/DESKTOP_APP.md) and [docs/LOCAL_COMPUTER_CONTROL.md](docs/LOCAL_COMPUTER_CONTROL.md).
 
 ## Local vision
 
@@ -149,7 +152,7 @@ Cloud requests require per-request consent, cloud enabled in local configuration
 7. Local voice engine — foundation complete (file-based, local)
 8. Desktop interface — first usable version
 9. Local image and screenshot understanding — foundation complete
-10. Supervised computer interaction
+10. Supervised computer interaction — first local desktop control layer
 11. Optional VyronOS integration bridge
 
 ## VyronOS preservation rule
