@@ -21,7 +21,7 @@ class WorkflowPlan(BaseModel):
     steps: list[WorkflowStep] = Field(min_length=1, max_length=10)
 
     @model_validator(mode="after")
-    def validate_graph(self) -> "WorkflowPlan":
+    def validate_graph(self) -> WorkflowPlan:
         ids = [step.id for step in self.steps]
         if len(ids) != len(set(ids)):
             raise ValueError("Step IDs must be unique.")
