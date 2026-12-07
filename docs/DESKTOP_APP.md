@@ -27,9 +27,14 @@ The **Welcome & Setup** tab checks the local Ollama service version and lists al
 
 If Ollama is unavailable, the tab explains how to install/start it. If a model is missing, it suggests a manual `ollama pull` command; VYRON never downloads a model automatically. Setup can be skipped and revisited later. The tab does not request an API key, enable cloud access, or send data outside the local machine.
 
+## System diagnostics
+
+The **System Diagnostics** tab refreshes `GET /api/v1/diagnostics`. The endpoint checks the configured Ollama service only after validating that its URL is loopback, confirms whether the configured chat and optional vision models are already installed, and runs SQLite `PRAGMA quick_check` against the existing database in read-only mode. It also reports whether the workspace exists and is writable. It does not create missing folders or databases, change settings, repair files, download models, inspect message contents, expose absolute paths or credentials, or contact a remote diagnostics service. If a check reports attention, the user decides what to do next.
+
 ## Interface
 
-- **Welcome & Setup:** local API readiness, Ollama version/model detection, editable local model selection, and explicit `.env` save.
+- **Welcome & Setup:** local Ollama version/model detection, editable local model selection, and explicit `.env` save.
+- **System Diagnostics:** read-only API, local Ollama, chat/vision model, SQLite integrity, and workspace readiness checks. No secrets or absolute paths are displayed.
 - **Chat & Voice:** conversation ID, local Ollama / configured OpenAI selector, explicit cloud consent checkbox, history loading, optional audio-file transcription, and local speech playback.
 - **Agent Workflows:** create a workflow from editable JSON, inspect its ID/status, explicitly approve it, and confirm each individual local Ollama step before execution.
 - **Memory:** search the local SQLite FTS index, optionally scoped to a conversation.
