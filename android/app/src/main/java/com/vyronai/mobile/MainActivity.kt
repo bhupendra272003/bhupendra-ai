@@ -285,6 +285,9 @@ private fun VyronMobileShell(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
+                        voiceModelPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+                    }) { Text("Import voice") }
+                    OutlinedButton(onClick = {
                         speakReplies = !speakReplies
                         voiceStatus = if (speakReplies) "Spoken replies enabled when an offline TTS voice is installed." else "Spoken replies disabled."
                     }) { Text(if (speakReplies) "Voice replies ON" else "Voice replies OFF") }
