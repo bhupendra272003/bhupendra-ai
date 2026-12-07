@@ -24,6 +24,7 @@ class OfflineVoiceSession(
     }
     private val closed = AtomicBoolean(false)
     private val wakeTriggered = AtomicBoolean(false)
+    @Volatile private var committedSegmentSeen = false
     @Volatile private var model: Model? = null
     @Volatile private var recognizer: Recognizer? = null
     @Volatile private var speechService: SpeechService? = null
@@ -51,11 +52,11 @@ class OfflineVoiceSession(
                     }
 
                     override fun onResult(hypothesis: String) {
-                        handleFinal(hypothesis)
+                        handleFinal(hypothesis, isSegment = true)
                     }
 
                     override fun onFinalResult(hypothesis: String) {
-                        handleFinal(hypothesis)
+                        handleFinal(hypothesis, isSegment = false)
                     }
 
                     override fun onError(exception: Exception) {
@@ -85,10 +86,15 @@ class OfflineVoiceSession(
         onStatus("Microphone stopped.")
     }
 
-    private fun handleFinal(json: String) {
+    private fun handleFinal(json: String, isSegment: Boolean) {
         val text = parseText(json)?.takeIf { it.isNotBlank() } ?: return
         if (!wakeWordMode) {
-            onFinal(text)
+            if (isSegment) {
+                committedSegmentSeen = true
+                onFinal(text)
+            } else if (!committedSegmentSeen) {
+                onFinal(text)
+            }
             return
         }
         val normalized = text.lowercase(Locale.ROOT)
