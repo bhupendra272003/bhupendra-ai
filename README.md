@@ -23,7 +23,8 @@ VYRON AI is an independent project and is not part of the VyronOS source tree. F
 - Optional PySide6 desktop interface with first-run Ollama setup, read-only system diagnostics, chat, voice, local image analysis, supervised computer interaction, workflows, memory, approved tools, and integration client management
 - On-demand screenshot preview, local vision suggestions for visible UI controls, and individually approved single-click or bounded text-entry actions (optional computer extra)
 - Local image understanding through a separately configured Ollama vision model (PNG, JPEG, WebP; up to 5 MiB)
-- Optional authenticated integration bridge with one-time client credentials, revocation, and heartbeat monitoring; disabled by default and loopback-only\n- Desktop integration manager for bridge readiness, authenticated client listing/registration, one-time secret display, and confirmed revocation
+- Optional authenticated integration bridge with one-time client credentials, revocation, and heartbeat monitoring; disabled by default and loopback-only
+- Desktop integration manager for bridge readiness, authenticated client listing/registration, one-time secret display, and confirmed revocation
 - Cloud disabled by default; no automatic local-to-cloud fallback
 - Environment-based configuration and loopback-only default binding
 - Windows PowerShell and Ubuntu setup scripts
@@ -82,6 +83,12 @@ The desktop command starts the API bound to `127.0.0.1` if one is not already ru
 - Computer Control tab for on-demand screenshot preview, local UI target suggestions, and one-action-at-a-time approved clicking or typing; install the separate computer extra to enable it.
 
 The Welcome & Setup tab checks the local Ollama service and installed models without downloading anything. The System Diagnostics tab reports API, local Ollama/model, optional vision model, SQLite integrity, and workspace readiness using local-only read-only checks; saving a model choice updates only the Ollama keys in `.env`, preserving other settings. Restart VYRON to load the saved configuration. The app does not open the microphone automatically or run background listening. Tool execution and workflow execution remain separate explicit approvals. The Integrations tab manages local bridge clients using a session-only administrator token; client credentials are displayed once and revocation requires confirmation. For a Windows portable folder and installer build, run `./scripts/build_windows.ps1` in PowerShell on Windows. The `windows-desktop` GitHub Actions workflow builds temporary installer and portable ZIP artifacts (14-day retention); the installer is unsigned and is not an MSI/MSIX package. See [docs/DESKTOP_APP.md](docs/DESKTOP_APP.md), [docs/LOCAL_COMPUTER_CONTROL.md](docs/LOCAL_COMPUTER_CONTROL.md), and [docs/LOCAL_VISUAL_UI.md](docs/LOCAL_VISUAL_UI.md).
+
+## Android app
+
+A native Kotlin/Jetpack Compose Android client is under active development in `android/`. The current development branch includes encrypted local conversation storage, user-controlled model import and SHA-256 verification, runtime readiness checks, and a LiteRT-LM inference adapter.
+
+The Android app has no internet permission, cloud fallback, or bundled model. A model must be imported and explicitly activated. The current LiteRT-LM dependency is 0.18.0. CI builds and unit tests do not prove real-device inference: OPPO A16 installation, model loading, repeated-turn correctness, memory, latency, and thermal validation remain pending. See [android/README.md](android/README.md) and [the M51 model research](docs/ANDROID_M51_LITERT_MODEL_CANDIDATE_RESEARCH.md).
 
 ## Desktop diagnostics
 
@@ -161,7 +168,8 @@ Cloud requests require per-request consent, cloud enabled in local configuration
 10. Supervised computer interaction — first local desktop control layer
 11. Visual UI understanding — local suggestion-only foundation complete
 12. Optional VyronOS integration bridge — authenticated read-only foundation (disabled by default)
-13. Integration client registration, revocation, and connection heartbeat management — foundation complete\n14. Desktop integration manager — client administration UI with session-only admin credentials
+13. Integration client registration, revocation, and connection heartbeat management — foundation complete
+14. Desktop integration manager — client administration UI with session-only admin credentials
 15. Windows portable desktop packaging — first PyInstaller bundle and repeatable CI build
 
 ## Optional integration bridge
