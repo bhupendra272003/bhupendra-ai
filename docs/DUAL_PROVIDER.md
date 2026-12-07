@@ -33,3 +33,8 @@ Consent is required on every cloud request. If consent is absent, cloud support 
 A cloud request sends the prompt text to the OpenAI Responses API. Do not send passwords, API keys, personal documents, or other sensitive data unless you have independently reviewed whether that transfer is appropriate. Chat messages are also stored in the local SQLite database by the existing chat persistence layer.
 
 The provider status endpoint is `GET /api/v1/providers`. It reports whether cloud is configured, but does not reveal credentials.
+
+
+## Conversation memory privacy
+
+Local Ollama requests may include up to 12 recent messages from the same conversation. OpenAI requests receive only the current message; stored conversation history is not automatically attached to cloud requests. See [LOCAL_MEMORY.md](LOCAL_MEMORY.md).
