@@ -23,6 +23,8 @@ class LocalConversationStoreTest {
             return key ?: SecretKeySpec(ByteArray(32) { (it + 1).toByte() }, "AES").also { key = it }
         }
 
+        override fun getExistingKey(): SecretKey? = key
+
         override fun deleteKey() {
             key = null
             deleted = true
@@ -105,6 +107,26 @@ class LocalConversationStoreTest {
 
             assertNull(store.read(first.id))
             assertNotNull(store.read(second.id))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+
+    @Test
+    fun failsClosedWhenEncryptionKeyIsMissing() = runTest {
+        val root = fixtureDirectory()
+        try {
+            val keys = TestKeyProvider()
+            val store = LocalConversationStore(root, AesGcmConversationCipher(keys))
+            val conversation = fixtureConversation()
+            store.save(conversation)
+            keys.deleteKey()
+
+            assertThrows(IllegalStateException::class.java) {
+                kotlinx.coroutines.runBlocking { store.read(conversation.id) }
+            }
+            assertTrue(File(root, "${conversation.id}.vchat").isFile)
         } finally {
             root.deleteRecursively()
         }
