@@ -55,12 +55,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { var showModels by remember { mutableStateOf(false) }; var showDiagnostics by remember { mutableStateOf(false) }; when { showModels -> ModelManagerScreen(applicationContext) { showModels = false }; showDiagnostics -> DeviceDiagnosticsScreen(applicationContext) { showDiagnostics = false }; else -> VyronMobileShell(onOpenModels = { showModels = true }, onOpenDiagnostics = { showDiagnostics = true }) } } }
+        setContent { MaterialTheme { var showModels by remember { mutableStateOf(false) }; var showDiagnostics by remember { mutableStateOf(false) }; var showAbout by remember { mutableStateOf(false) }; when { showModels -> ModelManagerScreen(applicationContext) { showModels = false }; showDiagnostics -> DeviceDiagnosticsScreen(applicationContext) { showDiagnostics = false }; showAbout -> AboutScreen { showAbout = false }; else -> VyronMobileShell(onOpenModels = { showModels = true }, onOpenDiagnostics = { showDiagnostics = true }, onOpenAbout = { showAbout = true }) } } }
     }
 }
 
 @Composable
-private fun VyronMobileShell(onOpenModels: () -> Unit, onOpenDiagnostics: () -> Unit, provider: InferenceProvider = UnavailableInferenceProvider()) {
+private fun VyronMobileShell(onOpenModels: () -> Unit, onOpenDiagnostics: () -> Unit, onOpenAbout: () -> Unit, provider: InferenceProvider = UnavailableInferenceProvider()) {
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
@@ -94,7 +94,7 @@ private fun VyronMobileShell(onOpenModels: () -> Unit, onOpenDiagnostics: () -> 
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onOpenModels, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Manage models") }
-                    Button(onClick = onOpenDiagnostics, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Device info") }
+                    Button(onClick = onOpenDiagnostics, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Device info") }; Button(onClick = onOpenAbout, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("About") }
                 }
             }
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17233B)), shape = RoundedCornerShape(16.dp)) {
