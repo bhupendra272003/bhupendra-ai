@@ -13,7 +13,7 @@ This is the first native Android module for VYRON AI, built with Kotlin and Jetp
 
 ## Target device
 
-The first physical test target is OPPO A16, 4 GB RAM and 64 GB storage. The user has confirmed that their phone runs Android 12. The exact ColorOS build, CPU ABI, and available internal storage still need to be checked on the phone.
+The first physical test target is OPPO A16, 4 GB RAM and 64 GB storage. The published India configuration lists a MediaTek Helio G35 and ColorOS 11.1 based on Android 11. Verify the phone's actual Android version under Settings → About device.
 
 A 4 GB phone has limited memory headroom for local language models. Do not assume that any model will fit or run acceptably. Model/runtime selection is a separate, benchmarked milestone.
 
