@@ -1,0 +1,38 @@
+package com.vyronai.mobile.inference
+
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class LiteRtLmInferenceProviderTest {
+    @Test
+    fun missingModelReturnsModelNotReadyWithoutStartingNativeRuntime() = runBlocking {
+        val root = createTempDir(prefix = "vyron-m40-")
+        val provider = LiteRtLmInferenceProvider(
+            modelFile = File(root, "missing.litertlm"),
+            cacheDirectory = File(root, "cache")
+        )
+        try {
+            assertEquals(InferenceResult.ModelNotReady, provider.generateReply("Hello"))
+        } finally {
+            provider.close()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun blankPromptDoesNotInitializeRuntime() = runBlocking {
+        val root = createTempDir(prefix = "vyron-m40-")
+        val provider = LiteRtLmInferenceProvider(
+            modelFile = File(root, "missing.litertlm"),
+            cacheDirectory = File(root, "cache")
+        )
+        try {
+            assertEquals(InferenceResult.Success(""), provider.generateReply("   "))
+        } finally {
+            provider.close()
+            root.deleteRecursively()
+        }
+    }
+}
