@@ -14,7 +14,7 @@ def test_health_endpoint() -> None:
         response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
-    assert response.json()["version"] == "0.5.0"
+    assert response.json()["version"] == "0.6.0"
 
 
 def test_provider_status_reports_cloud_off_by_default() -> None:
@@ -274,3 +274,75 @@ def test_supervised_workflow_requires_approval_and_tracks_dependencies(
         assert fetched.status_code == 200
         assert fetched.json()["workflow"]["status"] == "completed"
         assert len(fetched.json()["steps"]) == 2
+
+
+def test_local_agent_executes_approved_step_with_role_prompt_and_dependencies(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+    captured = {}
+
+    class FakeOllama:
+        def __init__(self, base_url: str, model: str) -> None:
+            captured["base_url"] = base_url
+            captured["model"] = model
+
+        async def chat(self, message: str) -> str:
+            captured["prompt"] = message
+            return "A concise brief based on the collected evidence."
+
+    monkeypatch.setattr(app_module, "OllamaProvider", FakeOllama)
+    with TestClient(app) as client:
+        created = client.post("/api/v1/agents/workflows", json=_sample_plan())
+        workflow_id = created.json()["workflow_id"]
+        denied = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/research/run", json={}
+        )
+        assert denied.status_code == 409
+        client.post(f"/api/v1/agents/workflows/{workflow_id}/approve",
+                    json={"approved": True})
+        first = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/research/complete",
+            json={"result": "Survey results show strong demand."},
+        )
+        assert first.status_code == 200
+        second = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/draft/run",
+            json={"additional_context": "Keep the brief under 200 words."},
+        )
+        state = client.get(f"/api/v1/agents/workflows/{workflow_id}")
+    assert second.status_code == 200
+    assert second.json()["agent"] == "writing"
+    assert second.json()["result"].startswith("A concise brief")
+    assert "ROLE: writing" in captured["prompt"]
+    assert "Survey results show strong demand." in captured["prompt"]
+    assert "under 200 words" in captured["prompt"]
+    assert state.json()["workflow"]["status"] == "completed"
+    assert state.json()["steps"][1]["status"] == "completed"
+
+
+def test_local_agent_provider_failure_releases_step_for_retry(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+
+    class BrokenOllama:
+        def __init__(self, base_url: str, model: str) -> None:
+            pass
+
+        async def chat(self, message: str) -> str:
+            raise RuntimeError("local model unavailable")
+
+    monkeypatch.setattr(app_module, "OllamaProvider", BrokenOllama)
+    with TestClient(app) as client:
+        created = client.post("/api/v1/agents/workflows", json=_sample_plan())
+        workflow_id = created.json()["workflow_id"]
+        client.post(f"/api/v1/agents/workflows/{workflow_id}/approve",
+                    json={"approved": True})
+        failed = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/research/run", json={}
+        )
+        state = client.get(f"/api/v1/agents/workflows/{workflow_id}")
+    assert failed.status_code == 502
+    assert state.json()["steps"][0]["status"] == "pending"
+    assert state.json()["workflow"]["status"] == "approved"
