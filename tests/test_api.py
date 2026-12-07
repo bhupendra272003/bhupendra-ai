@@ -5,6 +5,8 @@ from fastapi.testclient import TestClient
 
 from vyron.api import app as app_module
 from vyron.api.app import app, init_database, save_message, search_messages
+from vyron.tools import execute_tool
+from vyron.tools.registry import ToolExecutionError
 
 
 def test_health_endpoint() -> None:
@@ -12,7 +14,7 @@ def test_health_endpoint() -> None:
         response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
-    assert response.json()["version"] == "0.3.0"
+    assert response.json()["version"] == "0.4.0"
 
 
 def test_provider_status_reports_cloud_off_by_default() -> None:
@@ -33,11 +35,9 @@ def test_cloud_request_without_consent_is_rejected_before_sending(tmp_path: Path
     monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
     monkeypatch.setattr(app_module.settings, "cloud_enabled", True)
     monkeypatch.setattr(app_module.settings, "openai_api_key", "test-key")
-
     class NeverCalledProvider:
         def __init__(self, **kwargs) -> None:
             raise AssertionError("Cloud provider must not be initialized without consent")
-
     monkeypatch.setattr(app_module, "OpenAIResponsesProvider", NeverCalledProvider)
     with TestClient(app) as client:
         response = client.post("/api/v1/chat", json={"message": "private prompt", "provider": "openai"})
@@ -70,14 +70,12 @@ def test_cloud_request_requires_api_key(tmp_path: Path, monkeypatch) -> None:
 def test_ollama_provider_is_selected_by_default(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
     captured = {}
-
     class FakeOllamaProvider:
         def __init__(self, base_url: str, model: str) -> None:
             pass
         async def chat(self, message: str) -> str:
             captured["prompt"] = message
             return "local response"
-
     monkeypatch.setattr(app_module, "OllamaProvider", FakeOllamaProvider)
     with TestClient(app) as client:
         response = client.post("/api/v1/chat", json={"message": "hello"})
@@ -114,36 +112,96 @@ def test_memory_search_endpoint_and_history(tmp_path: Path, monkeypatch) -> None
 def test_local_history_is_used_but_cloud_prompt_stays_current_message_only(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
     captured = {}
-
     class FakeOllama:
         def __init__(self, base_url: str, model: str) -> None:
             pass
         async def chat(self, message: str) -> str:
             captured["local"] = message
             return "local answer"
-
     monkeypatch.setattr(app_module, "OllamaProvider", FakeOllama)
     with TestClient(app) as client:
         save_message(tmp_path / "data" / "vyron.db", "thread", "user", "My project is logistics analytics.")
         local = client.post("/api/v1/chat", json={"message": "Which project?", "conversation_id": "thread"})
     assert local.status_code == 200
     assert "logistics analytics" in captured["local"]
-
     monkeypatch.setattr(app_module.settings, "cloud_enabled", True)
     monkeypatch.setattr(app_module.settings, "openai_api_key", "test-key")
-
     class FakeCloud:
         def __init__(self, **kwargs) -> None:
             pass
         async def chat(self, message: str) -> str:
             captured["cloud"] = message
             return "cloud answer"
-
     monkeypatch.setattr(app_module, "OpenAIResponsesProvider", FakeCloud)
     with TestClient(app) as client:
         cloud = client.post("/api/v1/chat", json={
             "message": "Which project?", "conversation_id": "thread",
-            "provider": "openai", "cloud_consent": True,
-        })
+            "provider": "openai", "cloud_consent": True})
     assert cloud.status_code == 200
     assert captured["cloud"] == "Which project?"
+
+
+def test_tool_catalog_and_explicit_approval(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+    with TestClient(app) as client:
+        catalog = client.get("/api/v1/tools")
+        denied = client.post("/api/v1/tools/list_workspace_files/execute", json={"approved": False})
+        audit = client.get("/api/v1/tools/audit")
+    assert catalog.status_code == 200
+    assert catalog.json()["execution_policy"] == "explicit_approval_per_call"
+    assert denied.status_code == 403
+    assert audit.json()["events"][0]["status"] == "denied"
+
+
+def test_approved_tool_can_list_read_and_create_files(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "notes.md").write_text("hello VYRON", encoding="utf-8")
+    assert execute_tool("list_workspace_files", {}, workspace)["files"][0]["path"] == "notes.md"
+    assert execute_tool("read_text_file", {"path": "notes.md"}, workspace)["content"] == "hello VYRON"
+    result = execute_tool("create_text_file", {"path": "new.txt", "content": "safe note"}, workspace)
+    assert result["created"] is True
+    assert (workspace / "new.txt").read_text(encoding="utf-8") == "safe note"
+
+
+def test_tool_rejects_path_traversal_and_overwrite(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "existing.txt").write_text("original", encoding="utf-8")
+    try:
+        execute_tool("read_text_file", {"path": "../secret.txt"}, workspace)
+        raise AssertionError("Traversal should be rejected")
+    except ToolExecutionError as exc:
+        assert "inside" in str(exc)
+    try:
+        execute_tool("create_text_file", {"path": "existing.txt", "content": "replace"}, workspace)
+        raise AssertionError("Overwrite should be rejected")
+    except ToolExecutionError as exc:
+        assert "already exists" in str(exc)
+    assert (workspace / "existing.txt").read_text(encoding="utf-8") == "original"
+
+
+def test_tool_api_requires_approval_and_audits_success(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+    with TestClient(app) as client:
+        result = client.post("/api/v1/tools/create_text_file/execute", json={
+            "approved": True, "arguments": {"path": "approved.md", "content": "created"}})
+        audit = client.get("/api/v1/tools/audit")
+    assert result.status_code == 200
+    assert result.json()["result"]["created"] is True
+    assert audit.json()["events"][0]["status"] == "success"
+
+
+def test_tool_rejects_disallowed_file_types_and_unknown_names(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    try:
+        execute_tool("create_text_file", {"path": "run.py", "content": "print(1)"}, workspace)
+        raise AssertionError("Executable file type should be rejected")
+    except ToolExecutionError as exc:
+        assert "Only" in str(exc)
+    try:
+        execute_tool("run_shell", {"command": "whoami"}, workspace)
+        raise AssertionError("Unknown tools must be rejected")
+    except ToolExecutionError as exc:
+        assert "Unknown" in str(exc)
