@@ -21,8 +21,15 @@ uv sync --extra desktop --extra voice
 
 Speech transcription downloads the tiny Whisper model on first use. No microphone is opened automatically. The transcription result is placed into the chat composer for review; it is not sent until the user presses Send.
 
+## First-run setup
+
+The **Welcome & Setup** tab checks the local Ollama service version and lists already-installed models using read-only requests to `http://127.0.0.1:11434` by default. The address validator accepts loopback hosts only. The user can choose an installed model or enter a model tag, then explicitly save only the Ollama URL/model keys to the working `.env` file. Existing comments, cloud credentials, bridge settings, and other values are preserved. Restart VYRON after saving so the API reloads configuration.
+
+If Ollama is unavailable, the tab explains how to install/start it. If a model is missing, it suggests a manual `ollama pull` command; VYRON never downloads a model automatically. Setup can be skipped and revisited later. The tab does not request an API key, enable cloud access, or send data outside the local machine.
+
 ## Interface
 
+- **Welcome & Setup:** local API readiness, Ollama version/model detection, editable local model selection, and explicit `.env` save.
 - **Chat & Voice:** conversation ID, local Ollama / configured OpenAI selector, explicit cloud consent checkbox, history loading, optional audio-file transcription, and local speech playback.
 - **Agent Workflows:** create a workflow from editable JSON, inspect its ID/status, explicitly approve it, and confirm each individual local Ollama step before execution.
 - **Memory:** search the local SQLite FTS index, optionally scoped to a conversation.
