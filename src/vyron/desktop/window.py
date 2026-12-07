@@ -88,6 +88,8 @@ class MainWindow(QMainWindow):
 
     def _task_failure(self, task: Task, error: str) -> None:
         self.statusBar().showMessage("Request failed", 5000)
+        if hasattr(self, "computer_analyze_button"):
+            self.computer_analyze_button.setEnabled(True)
         QMessageBox.warning(self, "VYRON request failed", error)
 
     def _task_finished(self, task: Task) -> None:
@@ -309,6 +311,21 @@ class MainWindow(QMainWindow):
         capture_row.addWidget(capture)
         capture_row.addWidget(self.computer_dimensions)
         layout.addLayout(capture_row)
+        self.computer_analyze_button = QPushButton("Inspect screenshot with local vision")
+        self.computer_analyze_button.clicked.connect(self._analyze_computer_screen)
+        layout.addWidget(self.computer_analyze_button)
+        self.computer_targets = QComboBox()
+        self.computer_targets.setEnabled(False)
+        self.computer_targets.addItem("No visual targets yet")
+        layout.addWidget(self.computer_targets)
+        use_target = QPushButton("Use selected coordinates for review")
+        use_target.clicked.connect(self._apply_visual_target)
+        layout.addWidget(use_target)
+        self.computer_vision_output = QPlainTextEdit()
+        self.computer_vision_output.setReadOnly(True)
+        self.computer_vision_output.setMaximumHeight(120)
+        self.computer_vision_output.setPlaceholderText("Local vision findings and candidate targets appear here. Suggestions never click automatically.")
+        layout.addWidget(self.computer_vision_output)
         self.computer_arm = QCheckBox("Enable one-action-at-a-time controls")
         self.computer_arm.toggled.connect(self._set_computer_armed)
         layout.addWidget(self.computer_arm)
@@ -343,6 +360,71 @@ class MainWindow(QMainWindow):
         self._computer_timer.timeout.connect(self._execute_computer_action)
         self.tabs.addTab(page, "Computer Control")
 
+    def _analyze_computer_screen(self) -> None:
+        capture = self._computer_capture
+        captured_at = self._computer_capture_at
+        if capture is None or captured_at is None:
+            QMessageBox.information(self, "Capture required", "Capture a screenshot before asking VYRON to inspect it.")
+            return
+        if time.monotonic() - captured_at > 30:
+            QMessageBox.information(self, "Capture expired", "Capture a fresh screenshot before visual inspection.")
+            return
+        prompt = (
+            "Inspect this screenshot and identify visible interactive UI controls only. "
+            "Return valid JSON only, with an elements array. Each element must have a short visible label, "
+            "center_x integer, and center_y integer. Do not include markdown fences. "
+            f"Image dimensions are {capture.width} by {capture.height} pixels. "
+            "Coordinates must be absolute pixel coordinates measured from the top-left corner. "
+            "Include at most 20 candidates. Do not invent controls; return an empty elements array if uncertain. "
+            "These are suggestions for a human to review, not instructions to act."
+        )
+        payload = {
+            "prompt": prompt,
+            "image_base64": base64.b64encode(capture.png_bytes).decode("ascii"),
+            "mime_type": "image/png",
+        }
+        self.computer_analyze_button.setEnabled(False)
+        self.computer_vision_output.setPlainText("Inspecting this screenshot with the configured local Ollama vision model…")
+        self._run(
+            self.client.post, "/api/v1/vision/analyze", payload,
+            on_success=lambda data: self._computer_vision_ready(data, capture),
+        )
+
+    def _computer_vision_ready(self, data: dict[str, Any], capture: Any) -> None:
+        self.computer_analyze_button.setEnabled(True)
+        if self._computer_capture is None or self._computer_capture.png_bytes != capture.png_bytes:
+            return
+        analysis = str(data.get("analysis", ""))
+        try:
+            from vyron.desktop.vision import parse_ui_targets
+            targets = parse_ui_targets(analysis, capture.width, capture.height)
+        except (ValueError, TypeError) as exc:
+            self.computer_targets.clear()
+            self.computer_targets.addItem("No parsed targets — review raw response")
+            self.computer_targets.setEnabled(False)
+            self.computer_vision_output.setPlainText(f"{exc}\n\nRaw model response:\n{analysis}")
+            return
+        self.computer_targets.clear()
+        for target in targets:
+            self.computer_targets.addItem(
+                f"{target['label']} · ({target['x']}, {target['y']})",
+                (target["x"], target["y"]),
+            )
+        self.computer_targets.setEnabled(bool(targets))
+        self.computer_vision_output.setPlainText(
+            f"Local model: {data.get('model', 'configured vision model')}\n"
+            f"Found {len(targets)} candidate(s). These may be inaccurate. Review screenshot and coordinates manually."
+        )
+
+    def _apply_visual_target(self) -> None:
+        coordinates = self.computer_targets.currentData()
+        if not isinstance(coordinates, tuple) or len(coordinates) != 2:
+            QMessageBox.information(self, "No target selected", "Run visual inspection and select a candidate first.")
+            return
+        self.computer_x.setText(str(coordinates[0]))
+        self.computer_y.setText(str(coordinates[1]))
+        self.computer_status.setText("Suggested coordinates copied for review only. No action has been performed.")
+
     def _set_computer_armed(self, armed: bool) -> None:
         self.computer_click_button.setEnabled(armed)
         self.computer_type_button.setEnabled(armed)
@@ -360,6 +442,10 @@ class MainWindow(QMainWindow):
             return
         self._computer_capture = capture
         self._computer_capture_at = time.monotonic()
+        self.computer_targets.clear()
+        self.computer_targets.addItem("No visual targets yet")
+        self.computer_targets.setEnabled(False)
+        self.computer_vision_output.clear()
         pixmap = QPixmap()
         if not pixmap.loadFromData(capture.png_bytes, "PNG"):
             self._computer_capture = None
@@ -449,16 +535,25 @@ class MainWindow(QMainWindow):
             self._computer_capture_at = None
             self.computer_preview.setText("Capture cleared. Take a fresh screenshot before another action.")
             self.computer_dimensions.setText("No capture")
+            self.computer_targets.clear()
+            self.computer_targets.addItem("No visual targets yet")
+            self.computer_targets.setEnabled(False)
+            self.computer_vision_output.clear()
 
     def _computer_emergency_stop(self) -> None:
         self._computer_timer.stop()
         self._computer_pending = None
+        self.computer_analyze_button.setEnabled(True)
         self.computer_arm.setChecked(False)
         self._computer_capture = None
         self._computer_capture_at = None
         self.computer_preview.clear()
         self.computer_preview.setText("Emergency stop: capture cleared and controls disarmed.")
         self.computer_dimensions.setText("No capture")
+        self.computer_targets.clear()
+        self.computer_targets.addItem("No visual targets yet")
+        self.computer_targets.setEnabled(False)
+        self.computer_vision_output.clear()
         self.computer_status.setText("STOPPED. No pending action will be executed.")
 
     def _build_workflow_tab(self) -> None:
