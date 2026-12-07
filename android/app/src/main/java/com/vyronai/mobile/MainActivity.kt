@@ -1,6 +1,7 @@
 package com.vyronai.mobile
 
 import android.os.Bundle
+import android.os.Build
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Intent
@@ -71,6 +72,7 @@ import com.vyronai.mobile.chat.LocalChatMessage
 import com.vyronai.mobile.chat.LocalConversation
 import com.vyronai.mobile.chat.LocalMessageRole
 import com.vyronai.mobile.voice.OfflineVoiceModelStore
+import com.vyronai.mobile.voice.BOneWakeService
 import com.vyronai.mobile.voice.OfflineVoiceSession
 import com.vyronai.mobile.voice.OfflineSpeechOutput
 import com.vyronai.mobile.voice.VoiceCommandRouter
@@ -151,6 +153,10 @@ private fun VyronMobileShell(
     var voiceSession by remember { mutableStateOf<OfflineVoiceSession?>(null) }
     var isWakeWordListening by remember { mutableStateOf(false) }
     var pendingWakeWord by remember { mutableStateOf(false) }
+    var pendingBackgroundWake by remember { mutableStateOf(false) }
+    var backgroundWakeEnabled by remember {
+        mutableStateOf(context.getSharedPreferences("b_one_wake", android.content.Context.MODE_PRIVATE).getBoolean("enabled", false))
+    }
     var speakReplies by remember { mutableStateOf(true) }
     val speechOutput = remember(context) { OfflineSpeechOutput(context) { voiceStatus = it } }
 
@@ -196,11 +202,70 @@ private fun VyronMobileShell(
         session.start()
     }
 
+    fun startBackgroundWake() {
+        if (voiceModelPath == null) {
+            voiceStatus = "Import a Vosk offline voice model before enabling background B-One."
+            return
+        }
+        voiceSession?.close()
+        voiceSession = null
+        isWakeWordListening = false
+        try {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, BOneWakeService::class.java).setAction(BOneWakeService.ACTION_START)
+            )
+            backgroundWakeEnabled = true
+            voiceStatus = "Background B-One started. A persistent microphone notification will remain visible."
+        } catch (error: Exception) {
+            backgroundWakeEnabled = false
+            voiceStatus = "Background B-One could not start: ${error.message ?: "Android restriction"}"
+        }
+    }
+
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startBackgroundWake()
+        else voiceStatus = "Please allow notifications so the active microphone service stays visible."
+    }
+
     val microphonePermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startVoiceCapture(pendingWakeWord)
-        else voiceStatus = "Microphone permission was denied. Text chat still works."
+        if (granted) {
+            if (pendingBackgroundWake) {
+                pendingBackgroundWake = false
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else startBackgroundWake()
+            } else {
+                startVoiceCapture(pendingWakeWord)
+            }
+        } else {
+            pendingBackgroundWake = false
+            voiceStatus = "Microphone permission was denied. Voice listening remains off."
+        }
+    }
+
+    fun requestBackgroundWake() {
+        if (voiceModelPath == null) {
+            voiceStatus = "Import a Vosk offline voice model before enabling background B-One."
+            return
+        }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingBackgroundWake = true
+            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        startBackgroundWake()
     }
 
     fun requestVoiceCapture(wakeWordMode: Boolean) {
@@ -352,6 +417,17 @@ private fun VyronMobileShell(
                             requestVoiceCapture(true)
                         }
                     }) { Text(if (isWakeWordListening) "Stop B-One" else "Hey B-One • app open") }
+                    OutlinedButton(onClick = {
+                        if (backgroundWakeEnabled) {
+                            context.startService(
+                                Intent(context, BOneWakeService::class.java).setAction(BOneWakeService.ACTION_STOP)
+                            )
+                            backgroundWakeEnabled = false
+                            voiceStatus = "Background B-One stopped."
+                        } else {
+                            requestBackgroundWake()
+                        }
+                    }) { Text(if (backgroundWakeEnabled) "Stop background B-One" else "Background B-One") }
                 }
                 Text(voiceStatus, color = Color(0xFF91A0BA), fontSize = 10.sp)
                 TextButton(onClick = {
