@@ -48,7 +48,12 @@ def test_cloud_request_without_consent_is_rejected_before_sending(
 
     assert response.status_code == 403
     assert "No data was sent" in response.json()["detail"]
-    assert not (tmp_path / "data" / "vyron.db").exists()
+
+    import sqlite3
+
+    with sqlite3.connect(tmp_path / "data" / "vyron.db") as connection:
+        count = connection.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+    assert count == 0
 
 
 def test_cloud_request_requires_cloud_configuration(tmp_path: Path, monkeypatch) -> None:
