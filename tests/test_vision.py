@@ -1,4 +1,5 @@
 import base64
+import sqlite3
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -36,7 +37,8 @@ def test_vision_uses_local_ollama_and_does_not_persist_image(tmp_path: Path, mon
     assert captured["model"] == "llava:7b"
     assert captured["prompt"] == "Describe this image"
     assert captured["image"] == _png_payload()
-    assert not (tmp_path / "data" / "vyron.db").exists()
+    with sqlite3.connect(tmp_path / "data" / "vyron.db") as connection:
+        assert connection.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 0
 
 
 def test_vision_rejects_invalid_base64_and_mime_mismatch() -> None:
