@@ -34,7 +34,12 @@ def parse_ui_targets(response: str, width: int, height: int) -> list[dict[str, A
         x, y = item.get("center_x"), item.get("center_y")
         if not isinstance(label, str) or not label.strip() or len(label) > 100:
             continue
-        if isinstance(x, bool) or isinstance(y, bool) or not isinstance(x, int) or not isinstance(y, int):
+        if (
+            isinstance(x, bool)
+            or isinstance(y, bool)
+            or not isinstance(x, int)
+            or not isinstance(y, int)
+        ):
             continue
         if 0 <= x < width and 0 <= y < height:
             targets.append({"label": label.strip(), "x": x, "y": y})
