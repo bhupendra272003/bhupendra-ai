@@ -146,10 +146,12 @@ private fun VyronMobileShell(
     var voiceModelPath by remember { mutableStateOf(voiceModelStore.installedModelPath()) }
     var voiceStatus by remember { mutableStateOf("Offline voice model not installed. Import a Vosk model ZIP to enable microphone input.") }
     var voiceSession by remember { mutableStateOf<OfflineVoiceSession?>(null) }
+    var isWakeWordListening by remember { mutableStateOf(false) }
+    var pendingWakeWord by remember { mutableStateOf(false) }
     var speakReplies by remember { mutableStateOf(true) }
     val speechOutput = remember(context) { OfflineSpeechOutput(context) { voiceStatus = it } }
 
-    fun startVoiceCapture() {
+    fun startVoiceCapture(wakeWordMode: Boolean = false) {
         val modelPath = voiceModelPath
         if (modelPath == null) {
             voiceStatus = "Import a Vosk offline language-model ZIP before using the microphone."
@@ -163,8 +165,20 @@ private fun VyronMobileShell(
             onFinal = { text ->
                 draft = listOf(draft.trim(), text.trim()).filter { it.isNotBlank() }.joinToString(" ")
                 voiceStatus = "Voice captured offline. Review the text, then tap Send."
+                voiceSession?.close()
+                voiceSession = null
+                isWakeWordListening = false
+            },
+            wakeWordMode = wakeWordMode,
+            onWakeWord = {
+                voiceStatus = "Hey VYRON detected. Say your command now."
+                voiceSession?.close()
+                voiceSession = null
+                isWakeWordListening = false
+                startVoiceCapture(false)
             }
         )
+        isWakeWordListening = wakeWordMode
         voiceSession = session
         session.start()
     }
@@ -172,8 +186,17 @@ private fun VyronMobileShell(
     val microphonePermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startVoiceCapture()
+        if (granted) startVoiceCapture(pendingWakeWord)
         else voiceStatus = "Microphone permission was denied. Text chat still works."
+    }
+
+    fun requestVoiceCapture(wakeWordMode: Boolean) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startVoiceCapture(wakeWordMode)
+        } else {
+            pendingWakeWord = wakeWordMode
+            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
     val voiceModelPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -295,13 +318,24 @@ private fun VyronMobileShell(
                         if (voiceSession != null) {
                             voiceSession?.close()
                             voiceSession = null
+                            isWakeWordListening = false
                             voiceStatus = "Microphone stopped."
-                        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                            startVoiceCapture()
                         } else {
-                            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                            requestVoiceCapture(false)
                         }
                     }) { Text(if (voiceSession == null) "🎙 Mic" else "Stop mic") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        if (voiceSession != null) {
+                            voiceSession?.close()
+                            voiceSession = null
+                            isWakeWordListening = false
+                            voiceStatus = "Wake listening stopped."
+                        } else {
+                            requestVoiceCapture(true)
+                        }
+                    }) { Text(if (isWakeWordListening) "Stop Hey VYRON" else "Hey VYRON • app open") }
                 }
                 Text(voiceStatus, color = Color(0xFF91A0BA), fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
