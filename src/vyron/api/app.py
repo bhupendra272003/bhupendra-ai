@@ -66,6 +66,12 @@ def init_database(db_path: Path) -> None:
             PRIMARY KEY(workflow_id, step_id),
             FOREIGN KEY(workflow_id) REFERENCES workflows(id)
         )""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS integration_clients (
+            client_id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('active', 'revoked')),
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_seen_at TEXT
+        )""")
         connection.execute("""CREATE TABLE IF NOT EXISTS tool_audit (
             id INTEGER PRIMARY KEY AUTOINCREMENT, tool_name TEXT NOT NULL, path TEXT,
             status TEXT NOT NULL, detail TEXT NOT NULL,
@@ -125,7 +131,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title=settings.app_name, version="0.8.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.9.0", lifespan=lifespan)
 app.include_router(bridge_router)
 
 
@@ -159,7 +165,7 @@ class VisionRequest(BaseModel):
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "vyron-ai", "version": "0.8.0"}
+    return {"status": "ok", "service": "vyron-ai", "version": "0.9.0"}
 
 
 @app.post("/api/v1/vision/analyze")
