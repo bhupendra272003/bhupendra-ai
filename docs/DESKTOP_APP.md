@@ -29,7 +29,7 @@ If Ollama is unavailable, the tab explains how to install/start it. If a model i
 
 ## System diagnostics
 
-The **System Diagnostics** tab refreshes `GET /api/v1/diagnostics`. The endpoint checks the configured Ollama service only after validating that its URL is loopback, confirms whether the configured chat and optional vision models are already installed, and runs SQLite `PRAGMA quick_check` against the existing database in read-only mode. It also reports whether the workspace exists and is writable. It does not create missing folders or databases, change settings, repair files, download models, inspect message contents, expose absolute paths or credentials, or contact a remote diagnostics service. If a check reports attention, the user decides what to do next.
+The **System Diagnostics** tab refreshes `GET /api/v1/diagnostics`. The endpoint checks the configured Ollama service only after validating that its URL is loopback, confirms whether the configured chat and optional vision models are already installed, and runs SQLite `PRAGMA quick_check` against the existing database in read-only mode. It also reports whether the workspace exists and is writable. It does not create missing folders or databases, change settings, repair files, download models, inspect message contents, expose absolute paths or credentials, or contact a remote diagnostics service. If a check reports attention, the user decides what to do next. The desktop UI also provides **Copy report** and **Save report…** actions after a successful refresh. These actions export only the sanitized diagnostics response as JSON; export is disabled while a refresh is pending. Saving is user-initiated and local, and the report contains no credentials or absolute file paths.
 
 ## Interface
 

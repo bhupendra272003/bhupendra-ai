@@ -229,9 +229,19 @@ class MainWindow(QMainWindow):
         self.diagnostics_summary = QLabel("Diagnostics have not run yet.")
         self.diagnostics_summary.setWordWrap(True)
         layout.addWidget(self.diagnostics_summary)
+        actions = QHBoxLayout()
         refresh = QPushButton("Refresh system diagnostics")
         refresh.clicked.connect(self._refresh_diagnostics)
-        layout.addWidget(refresh)
+        self.diagnostics_copy_button = QPushButton("Copy report")
+        self.diagnostics_copy_button.setEnabled(False)
+        self.diagnostics_copy_button.clicked.connect(self._copy_diagnostics_report)
+        self.diagnostics_save_button = QPushButton("Save report…")
+        self.diagnostics_save_button.setEnabled(False)
+        self.diagnostics_save_button.clicked.connect(self._save_diagnostics_report)
+        actions.addWidget(refresh)
+        actions.addWidget(self.diagnostics_copy_button)
+        actions.addWidget(self.diagnostics_save_button)
+        layout.addLayout(actions)
         self.diagnostics_output = QPlainTextEdit()
         self.diagnostics_output.setReadOnly(True)
         self.diagnostics_output.setPlaceholderText("API, Ollama, models, database and workspace readiness will appear here.")
@@ -244,6 +254,8 @@ class MainWindow(QMainWindow):
 
     def _refresh_diagnostics(self) -> None:
         self.diagnostics_summary.setText("Checking local API, Ollama and storage readiness…")
+        self.diagnostics_copy_button.setEnabled(False)
+        self.diagnostics_save_button.setEnabled(False)
         self._run(
             self.client.get,
             "/api/v1/diagnostics",
@@ -251,6 +263,9 @@ class MainWindow(QMainWindow):
         )
 
     def _diagnostics_ready(self, data: dict[str, Any]) -> None:
+        self.diagnostics_data = data
+        self.diagnostics_copy_button.setEnabled(True)
+        self.diagnostics_save_button.setEnabled(True)
         overall = str(data.get("overall", "attention")).upper()
         self.diagnostics_summary.setText(f"Overall system status: {overall}")
         api = data.get("api", {})
@@ -272,6 +287,45 @@ class MainWindow(QMainWindow):
             "Privacy: local checks only. No credentials or absolute paths are returned.",
         ]
         self.diagnostics_output.setPlainText("\n".join(lines))
+
+    def _diagnostics_report_json(self) -> str:
+        data = getattr(self, "diagnostics_data", None)
+        if not isinstance(data, dict):
+            raise TypeError("Refresh diagnostics before exporting a report.")
+        return json.dumps(data, indent=2, sort_keys=True) + "\n"
+
+    def _copy_diagnostics_report(self) -> None:
+        try:
+            QApplication.clipboard().setText(self._diagnostics_report_json())
+        except TypeError as exc:
+            QMessageBox.information(self, "Diagnostics unavailable", str(exc))
+            return
+        self.statusBar().showMessage("Sanitized diagnostics report copied", 5000)
+
+    def _save_diagnostics_report(self) -> None:
+        try:
+            report = self._diagnostics_report_json()
+        except TypeError as exc:
+            QMessageBox.information(self, "Diagnostics unavailable", str(exc))
+            return
+        filename, _ = QFileDialog.getSaveFileName(
+            self, "Save diagnostics report", str(Path.home() / "vyron-diagnostics.json"),
+            "JSON report (*.json)",
+        )
+        if not filename:
+            return
+        path = Path(filename)
+        if path.suffix.lower() != ".json":
+            path = path.with_suffix(".json")
+        try:
+            path.write_text(report, encoding="utf-8")
+        except OSError as exc:
+            QMessageBox.warning(self, "Could not save diagnostics", str(exc))
+            return
+        QMessageBox.information(
+            self, "Diagnostics saved",
+            "The sanitized local readiness report was saved. It contains no credentials or absolute file paths.",
+        )
 
     def _build_chat_tab(self) -> None:
         page = QWidget()
