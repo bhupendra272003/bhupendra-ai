@@ -4,7 +4,7 @@
 
 VYRON AI is an independent project and is not part of the VyronOS source tree. Future VyronOS integration will use a versioned local API/bridge.
 
-> Status: Local memory and retrieval foundation. Ollama is the local default. OpenAI cloud requests require local configuration and explicit per-request consent. Recent conversation history is retrieved for Ollama only and is never automatically attached to cloud requests.
+> Status: Permissioned local tool-execution foundation. Ollama is the local default. OpenAI cloud requests require local configuration and explicit per-request consent. Conversation history is retrieved for Ollama only and is never automatically attached to cloud requests.
 
 ## Current capabilities
 
@@ -13,6 +13,9 @@ VYRON AI is an independent project and is not part of the VyronOS source tree. F
 - Optional OpenAI Responses API adapter with explicit per-request consent
 - SQLite persistence with an FTS5 full-text search index
 - Conversation-scoped memory search and history retrieval
+- Permissioned tool catalog with explicit approval on every execution
+- Workspace-scoped file listing, UTF-8 text reading, and safe new-file creation
+- SQLite audit trail for approved, rejected, and denied tool attempts
 - Cloud disabled by default; no automatic local-to-cloud fallback
 - Environment-based configuration and loopback-only default binding
 - Windows PowerShell and Ubuntu setup scripts
@@ -49,41 +52,36 @@ Open `http://127.0.0.1:8765/health`, `/api/v1/providers`, or `/docs`.
 
 ## Memory API
 
-- `GET /api/v1/conversations/{conversation_id}/messages?limit=50` — recent messages (1–200).
-- `GET /api/v1/memory/search?q=logistics&conversation_id=default&limit=20` — full-text search (limit 1–100).
+- `GET /api/v1/conversations/{conversation_id}/messages?limit=50` — recent messages.
+- `GET /api/v1/memory/search?q=logistics&conversation_id=default&limit=20` — full-text search.
 
-Memory is stored locally in `<data_dir>/vyron.db`. SQLite FTS5 indexes message text. Search terms are treated as literal terms rather than raw FTS syntax.
+## Permissioned tools
 
-## Chat API
+- `GET /api/v1/tools` — inspect the allowlisted catalog.
+- `POST /api/v1/tools/{tool_name}/execute` — execute only with `approved: true`.
+- `GET /api/v1/tools/audit?limit=50` — inspect recent local audit events.
 
-Local request (default):
+The initial tools list workspace files, read UTF-8 text, and create new `.txt`, `.md`, `.json`, or `.csv` files. All paths stay inside `<data_dir>/workspace`; traversal and symlink escapes are rejected. Existing files are never overwritten. Reads are limited to 256 KB and writes to 128 KB. Approval is required for every call.
 
-```json
-{"message": "Hello, Vyron", "conversation_id": "default", "provider": "ollama"}
-```
+**No shell, PowerShell, arbitrary Python, process execution, network browsing, or unrestricted filesystem access is exposed.** Audit events store tool name, path, status, short detail, and timestamp—not file contents.
 
-Cloud request (only after configuring cloud and consciously approving this request):
+## Chat privacy
 
-```json
-{"message": "Explain this concept", "conversation_id": "default", "provider": "openai", "cloud_consent": true}
-```
-
-**Privacy boundary:** recent history is added to local Ollama prompts only. Even with cloud consent, OpenAI receives only the current message. See [docs/DUAL_PROVIDER.md](docs/DUAL_PROVIDER.md) and [docs/LOCAL_MEMORY.md](docs/LOCAL_MEMORY.md).
+Cloud requests require per-request consent, cloud enabled in local configuration, and a configured API key. Recent history is attached only to local Ollama prompts; OpenAI receives only the current message. See [docs/DUAL_PROVIDER.md](docs/DUAL_PROVIDER.md), [docs/LOCAL_MEMORY.md](docs/LOCAL_MEMORY.md), and [docs/TOOLS_SECURITY.md](docs/TOOLS_SECURITY.md).
 
 ## Security
 
-- Bind to `127.0.0.1` by default; do not expose to a LAN or the public internet.
-- Cloud calls are disabled by default and require explicit per-request consent.
-- No automatic local-to-cloud fallback.
+- Bind to `127.0.0.1` by default; do not expose to a LAN or public internet.
+- Cloud calls are disabled by default; no automatic local-to-cloud fallback.
 - Never commit `.env`, credentials, local databases, logs, or personal data.
-- No arbitrary shell execution or unrestricted desktop control.
+- Tool execution is allowlisted, workspace-scoped, approval-gated, size-limited, and audited.
 
 ## Roadmap
 
 1. Foundation and API stability — complete
 2. Dual-provider routing and explicit cloud consent — complete
 3. Local memory and retrieval — foundation complete
-4. Permissioned tool execution
+4. Permissioned tool execution — foundation complete
 5. Supervised multi-agent workflows
 6. Voice engine
 7. Desktop interface
