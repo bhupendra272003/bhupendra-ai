@@ -1,6 +1,7 @@
 package com.vyronai.mobile
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +27,16 @@ import kotlinx.coroutines.launch
 private const val MAX_MODEL_FILE_BYTES = 512L * 1024L * 1024L
 private const val MINIMUM_FREE_SPACE_BYTES = 1024L * 1024L * 1024L
 private const val MAX_RUNTIME_MANIFEST_BYTES = 16 * 1024
+private const val STARTER_MODEL_SHA256 = "8e2834da211b439751af968ed650febdde5a8cb8d88bc6c1a3059f049caa5c2e"
+private const val STARTER_MODEL_MANIFEST = """schema_version=1
+model_format=LITERT_LM
+runtime_id=litert-lm
+model_sha256=8e2834da211b439751af968ed650febdde5a8cb8d88bc6c1a3059f049caa5c2e
+minimum_android_api=26
+supported_abis=arm64-v8a
+minimum_available_ram_bytes=0
+required_free_storage_bytes=0
+"""
 
 @Composable
 fun ModelManagerScreen(
@@ -63,7 +74,16 @@ fun ModelManagerScreen(
             scope.launch {
                 val result = repository.importDocument(uri)
                 status = when (result) {
-                    is ModelImportResult.Imported -> "Imported ${result.metadata.displayName}. File integrity recorded; choose its runtime manifest to activate."
+                    is ModelImportResult.Imported -> {
+                        if (result.metadata.sha256 == STARTER_MODEL_SHA256) {
+                            selectedModel = result.metadata
+                            manifestText = STARTER_MODEL_MANIFEST
+                            manifestName = "SmolLM2 360M starter profile"
+                            "Recognized the official SmolLM2 360M text-chat model by SHA-256. Starter profile loaded; publisher RAM minimum is unspecified, so device memory/performance still need real testing."
+                        } else {
+                            "Imported ${result.metadata.displayName}. File integrity recorded; choose a matching runtime manifest to activate."
+                        }
+                    }
                     is ModelImportResult.Rejected -> when (result.reason) {
                         RejectionReason.EMPTY_FILE -> "Rejected: selected file is empty."
                         RejectionReason.MODEL_TOO_LARGE -> "Rejected: file exceeds the 512 MiB safety limit."
@@ -133,6 +153,18 @@ fun ModelManagerScreen(
                 Text("Current safeguards: 512 MiB file limit and 1 GiB free-space reserve. These limits do not guarantee that a model fits available RAM.", color = Color(0xFFB9C7DE), style = MaterialTheme.typography.bodySmall)
             }
         }
+        OutlinedButton(
+            enabled = !busy,
+            onClick = {
+                val intent = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://huggingface.co/litert-community/SmolLM2-360M-Instruct/resolve/main/SmolLM2_360M_instruct.litertlm")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                appContext.startActivity(intent)
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Get official SmolLM2 360M model • 374 MB") }
+        Text("Text-chat starter model • Apache-2.0 • download is opened in your browser; VYRON never downloads models automatically.", color = Color(0xFF91A0BA), style = MaterialTheme.typography.bodySmall)
         Button(enabled = !busy, onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Choose model file") }
         OutlinedButton(enabled = !busy, onClick = { manifestPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
             Text(if (manifestName == null) "Choose runtime manifest (.properties)" else "Manifest: ${manifestName}")
