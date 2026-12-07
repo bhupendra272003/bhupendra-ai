@@ -24,7 +24,7 @@ Speech transcription downloads the tiny Whisper model on first use. No microphon
 - **Chat & Voice:** conversation ID, local Ollama / configured OpenAI selector, explicit cloud consent checkbox, history loading, optional audio-file transcription, and local speech playback.
 - **Agent Workflows:** create a workflow from editable JSON, inspect its ID/status, explicitly approve it, and confirm each individual local Ollama step before execution.
 - **Memory:** search the local SQLite FTS index, optionally scoped to a conversation.
-- **Approved Tools:** load the allowlisted catalog, enter arguments as JSON, inspect the exact action in a confirmation dialog, and execute only after confirmation.
+- **Approved Tools:** load the allowlisted catalog, enter arguments as JSON, inspect the exact action in a confirmation dialog, and execute only after confirmation.\n- **Integrations:** inspect bridge readiness, enter the administrator token for the current session, list registered clients, register clients with a one-time secret dialog, and revoke selected clients after confirmation.
 
 HTTP requests run in Qt worker threads so the window remains responsive during model calls. The UI displays API errors instead of silently retrying through another provider.
 
@@ -39,3 +39,18 @@ HTTP requests run in Qt worker threads so the window remains responsive during m
 - Voice actions are optional and local. There is no automatic listening, wake word, or background recording.
 
 The existing API approval flags are application-level gates, not user authentication. Keep VYRON bound to loopback and use a trusted authenticated client before considering any network exposure.
+
+
+## Integration manager
+
+The Integrations tab is a desktop client for the existing local bridge API. It does not enable the bridge or change its server-side security settings.
+
+- Bridge readiness is read from the non-secret status endpoint.
+- The administrator bearer token is entered into a password-masked field and held only in the running UI/request closure; it is not written to settings, files, or logs.
+- Listing, registration, and revocation use the bridge administrator token over the existing loopback API.
+- A newly registered client token is shown once. The dialog allows an explicit copy action; the app does not save the token. The bridge stores only a hash.
+- The list shows client identity, active/revoked state, creation time, and last heartbeat. It never displays token hashes.
+- Revocation requires a separate confirmation and takes effect immediately on the API.
+- The bridge remains disabled by default, loopback-only, and read-only. The desktop manager adds no remote commands or automatic client heartbeat service.
+
+Close the desktop app to clear the administrator token from its in-memory UI state. For best protection, do not use this feature on an untrusted desktop session.
