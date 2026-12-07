@@ -13,6 +13,17 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.Locale
 
 /** Foreground-screen, microphone-permission-gated offline Vosk session. */
+
+/** Accepts common Vosk transcriptions of the short assistant wake phrase. */
+internal object WakePhraseMatcher {
+    fun matches(text: String): Boolean {
+        val normalized = text.lowercase(Locale.ROOT)
+            .replace(Regex("""[^a-z0-9]+"""), " ")
+            .trim()
+        return Regex("""\\bhey\\s+(?:b\\s*one|bee\\s+one|be\\s+one)\\b""")
+            .containsMatchIn(normalized)
+    }
+}
 class OfflineVoiceSession(
     private val modelPath: String,
     private val onStatus: (String) -> Unit,
@@ -99,10 +110,7 @@ class OfflineVoiceSession(
             }
             return
         }
-        val normalized = text.lowercase(Locale.ROOT)
-        if ((normalized.contains("hey vyron") || normalized.contains("hey vieron")) &&
-            wakeTriggered.compareAndSet(false, true)
-        ) onWakeWord()
+        if (WakePhraseMatcher.matches(text) && wakeTriggered.compareAndSet(false, true)) onWakeWord()
     }
 
     private fun parseText(json: String): String? = try {
