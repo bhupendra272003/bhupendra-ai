@@ -47,12 +47,12 @@ private data class ChatMessage(val text: String, val fromUser: Boolean)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { var showModels by remember { mutableStateOf(false) }; if (showModels) ModelManagerScreen(applicationContext) { showModels = false } else VyronMobileShell(onOpenModels = { showModels = true }) } }
+        setContent { MaterialTheme { var showModels by remember { mutableStateOf(false) }; var showDiagnostics by remember { mutableStateOf(false) }; when { showModels -> ModelManagerScreen(applicationContext) { showModels = false }; showDiagnostics -> DeviceDiagnosticsScreen(applicationContext) { showDiagnostics = false }; else -> VyronMobileShell(onOpenModels = { showModels = true }, onOpenDiagnostics = { showDiagnostics = true }) } } }
     }
 }
 
 @Composable
-private fun VyronMobileShell(onOpenModels: () -> Unit, provider: InferenceProvider = UnavailableInferenceProvider()) {
+private fun VyronMobileShell(onOpenModels: () -> Unit, onOpenDiagnostics: () -> Unit, provider: InferenceProvider = UnavailableInferenceProvider()) {
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
@@ -73,7 +73,7 @@ private fun VyronMobileShell(onOpenModels: () -> Unit, provider: InferenceProvid
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("VYRON AI", color = Color(0xFFF4F7FF), fontSize = 27.sp, fontWeight = FontWeight.Bold)
                 Text("PERSONAL LOCAL ASSISTANT", color = Color(0xFF8EA2C9), fontSize = 11.sp, letterSpacing = 1.5.sp)
-                Button(onClick = onOpenModels, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Manage models") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(onClick = onOpenModels, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Manage models") }; Button(onClick = onOpenDiagnostics, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Device info") } }
             }
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17233B)), shape = RoundedCornerShape(16.dp)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
