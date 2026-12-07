@@ -47,7 +47,11 @@ class OfflineVoiceModelStore(context: Context) {
                     if (entry.isDirectory) {
                         check(target.mkdirs() || target.isDirectory) { "Unable to create model folder." }
                     } else {
-                        check(target.parentFile?.mkdirs() != false) { "Unable to create model subfolder." }
+                        val parent = target.parentFile
+                            ?: error("Voice model entry has no parent folder.")
+                        check(parent.mkdirs() || parent.isDirectory) {
+                            "Unable to create model subfolder."
+                        }
                         target.outputStream().buffered().use { output ->
                             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                             while (true) {
