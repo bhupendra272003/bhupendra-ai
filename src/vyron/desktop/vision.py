@@ -29,7 +29,7 @@ def parse_ui_targets(response: str, width: int, height: int) -> list[dict[str, A
         ) from exc
     elements = payload.get("elements") if isinstance(payload, dict) else None
     if not isinstance(elements, list):
-        raise ValueError("Vision response must contain an elements array.")
+        raise TypeError("Vision response must contain an elements array.")
     targets: list[dict[str, Any]] = []
     for item in elements[:20]:
         if not isinstance(item, dict):
