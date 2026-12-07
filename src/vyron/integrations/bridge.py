@@ -1,6 +1,5 @@
 import hashlib
 import hmac
-import re
 import secrets
 import sqlite3
 import uuid
