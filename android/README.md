@@ -28,10 +28,17 @@ Expected debug APK after a successful build:
 
 This APK is a UI shell for development only, not a functional AI assistant.
 
+## Current validation status
+
+- CI debug build: passed; artifact is published by the Android Actions workflow for a limited retention period.
+- Physical OPPO A16 installation: not yet confirmed.
+- Actual Android version and free storage: not yet confirmed by the device owner.
+- On-device inference: not implemented; no model is bundled.
+
 ## Next stages
 
-1. Build and install this shell on the OPPO A16.
-2. Verify startup, layout, memory usage, and Android 11 compatibility.
-3. Select and benchmark a realistic on-device inference runtime/model for this device.
-4. Add durable local conversation storage.
+1. Install the debug APK and complete `docs/ANDROID_DEVICE_SMOKE_TEST.md` on the OPPO A16.
+2. Record the phone's actual Android version and free internal storage.
+3. Evaluate runtime/model candidates against measured memory, storage, latency, and thermal limits before selecting one.
+4. Add durable local conversation storage with explicit privacy controls.
 5. Add secure laptop companion pairing only after the mobile authentication design is implemented.
