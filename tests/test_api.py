@@ -14,7 +14,7 @@ def test_health_endpoint() -> None:
         response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
-    assert response.json()["version"] == "0.7.0"
+    assert response.json()["version"] == "0.8.0"
 
 
 def test_provider_status_reports_cloud_off_by_default() -> None:
