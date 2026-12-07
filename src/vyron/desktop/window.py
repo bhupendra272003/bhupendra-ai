@@ -291,13 +291,13 @@ class MainWindow(QMainWindow):
     def _diagnostics_report_json(self) -> str:
         data = getattr(self, "diagnostics_data", None)
         if not isinstance(data, dict):
-            raise ValueError("Refresh diagnostics before exporting a report.")
+            raise TypeError("Refresh diagnostics before exporting a report.")
         return json.dumps(data, indent=2, sort_keys=True) + "\n"
 
     def _copy_diagnostics_report(self) -> None:
         try:
             QApplication.clipboard().setText(self._diagnostics_report_json())
-        except ValueError as exc:
+        except TypeError as exc:
             QMessageBox.information(self, "Diagnostics unavailable", str(exc))
             return
         self.statusBar().showMessage("Sanitized diagnostics report copied", 5000)
