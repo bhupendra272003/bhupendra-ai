@@ -10,7 +10,6 @@ import android.os.Looper
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.Locale
 
 /** Foreground-screen, microphone-permission-gated offline Vosk session. */
 
