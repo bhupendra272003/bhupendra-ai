@@ -445,10 +445,10 @@ private fun VyronMobileShell(
 
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17233B)), shape = RoundedCornerShape(16.dp)) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("OFFLINE APP SHELL", color = Color(0xFF70D6B2), fontWeight = FontWeight.Bold)
+                    Text("ON-DEVICE AI STATUS", color = Color(0xFF70D6B2), fontWeight = FontWeight.Bold)
                     Text(
                         if (provider is com.vyronai.mobile.inference.LiteRtLmInferenceProvider)
-                            "Local LiteRT-LM provider activated. First response will attempt native model initialization. No network fallback."
+                            "Local LiteRT-LM provider selected. Native model initialization runs on-device; the first message retries if initialization failed. No network fallback."
                         else
                             "No inference model is active. Import a compatible model and manifest in Models. No network fallback.",
                         color = Color(0xFFD4DDF0),
