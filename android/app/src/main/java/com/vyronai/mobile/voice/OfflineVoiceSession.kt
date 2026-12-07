@@ -50,7 +50,7 @@ class OfflineVoiceSession(
                 speechService = service
                 if (!service.startListening(object : RecognitionListener {
                     override fun onPartialResult(hypothesis: String) {
-                        parseText(hypothesis)?.takeIf { it.isNotBlank() }?.let(onPartial)
+                        parsePartialText(hypothesis)?.takeIf { it.isNotBlank() }?.let(onPartial)
                     }
 
                     override fun onResult(hypothesis: String) {
@@ -107,6 +107,10 @@ class OfflineVoiceSession(
 
     private fun parseText(json: String): String? = try {
         JSONObject(json).optString("text").takeIf { it.isNotBlank() }
+    } catch (_: Exception) { null }
+
+    private fun parsePartialText(json: String): String? = try {
+        JSONObject(json).optString("partial").takeIf { it.isNotBlank() }
     } catch (_: Exception) { null }
 
     private fun releaseNative() {
