@@ -12,6 +12,9 @@ def main() -> None:
     if getattr(sys, "frozen", False):
         # Keep .env, data/, and logs/ beside the portable application folder.
         os.chdir(Path(sys.executable).resolve().parent)
+    else:
+        # PyInstaller and direct source invocation both need the src/ package root.
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
     from vyron.cli import desktop
     import typer
