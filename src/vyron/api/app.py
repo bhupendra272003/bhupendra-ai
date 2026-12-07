@@ -17,6 +17,7 @@ from vyron.config.settings import get_settings
 from vyron.providers.ollama import OllamaProvider
 from vyron.providers.openai_responses import OpenAIResponsesProvider
 from vyron.tools import TOOL_CATALOG, ToolExecutionError, execute_tool
+from vyron.integrations.bridge import router as bridge_router
 
 settings = get_settings()
 
@@ -124,7 +125,8 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title=settings.app_name, version="0.7.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.8.0", lifespan=lifespan)
+app.include_router(bridge_router)
 
 
 class ChatRequest(BaseModel):
@@ -157,7 +159,7 @@ class VisionRequest(BaseModel):
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "vyron-ai", "version": "0.7.0"}
+    return {"status": "ok", "service": "vyron-ai", "version": "0.8.0"}
 
 
 @app.post("/api/v1/vision/analyze")
