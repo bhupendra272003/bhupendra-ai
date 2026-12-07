@@ -20,7 +20,7 @@ internal object WakePhraseMatcher {
         val normalized = text.lowercase(Locale.ROOT)
             .replace(Regex("""[^a-z0-9]+"""), " ")
             .trim()
-        return Regex("""\\bhey\\s+(?:b\\s*one|bee\\s+one|be\\s+one)\\b""")
+        return Regex("""\bhey\s+(?:b\s*one|bee\s+one|be\s+one)\b""")
             .containsMatchIn(normalized)
     }
 }
