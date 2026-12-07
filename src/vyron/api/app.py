@@ -14,10 +14,10 @@ from pydantic import BaseModel, Field
 
 from vyron.agents.models import StepResult, WorkflowApproval, WorkflowPlan
 from vyron.config.settings import get_settings
+from vyron.integrations.bridge import router as bridge_router
 from vyron.providers.ollama import OllamaProvider
 from vyron.providers.openai_responses import OpenAIResponsesProvider
 from vyron.tools import TOOL_CATALOG, ToolExecutionError, execute_tool
-from vyron.integrations.bridge import router as bridge_router
 
 settings = get_settings()
 
