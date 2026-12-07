@@ -14,7 +14,7 @@ def test_health_endpoint() -> None:
         response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
-    assert response.json()["version"] == "0.8.0"
+    assert response.json()["version"] == "0.9.0"
 
 
 def test_provider_status_reports_cloud_off_by_default() -> None:
@@ -346,3 +346,80 @@ def test_local_agent_provider_failure_releases_step_for_retry(
     assert failed.status_code == 502
     assert state.json()["steps"][0]["status"] == "pending"
     assert state.json()["workflow"]["status"] == "approved"
+
+
+def test_bridge_client_registration_list_heartbeat_and_revoke(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+    monkeypatch.setattr(app_module.settings, "bridge_enabled", True)
+    monkeypatch.setattr(app_module.settings, "bridge_token", "admin-secret-" + "z" * 40)
+    monkeypatch.setattr(app_module.settings, "host", "127.0.0.1")
+    admin = {"Authorization": "Bearer " + app_module.settings.bridge_token}
+    with TestClient(app) as client:
+        denied = client.post("/api/v1/integrations/bridge/clients", json={"name": "Desktop"})
+        assert denied.status_code == 401
+        registered = client.post(
+            "/api/v1/integrations/bridge/clients", json={"name": "VYRON Desktop"},
+            headers=admin,
+        )
+        assert registered.status_code == 201
+        credentials = registered.json()
+        assert credentials["token_delivery"] == "shown_once"
+        client_id = credentials["client_id"]
+        client_auth = {
+            "Authorization": "Bearer " + credentials["client_token"],
+        }
+        heartbeat = client.get(
+            f"/api/v1/integrations/bridge/clients/{client_id}/heartbeat",
+            headers=client_auth,
+        )
+        listing = client.get("/api/v1/integrations/bridge/clients", headers=admin)
+        revoked = client.delete(
+            f"/api/v1/integrations/bridge/clients/{client_id}", headers=admin,
+        )
+        after_revoke = client.get(
+            f"/api/v1/integrations/bridge/clients/{client_id}/heartbeat",
+            headers=client_auth,
+        )
+    assert heartbeat.status_code == 200
+    assert heartbeat.json()["status"] == "connected"
+    assert listing.status_code == 200
+    assert listing.json()["clients"][0]["last_seen_at"] is not None
+    assert "token_hash" not in listing.text
+    assert revoked.status_code == 200
+    assert after_revoke.status_code == 401
+
+
+def test_bridge_client_secret_is_not_stored_in_plaintext(tmp_path: Path, monkeypatch) -> None:
+    import hashlib
+    import sqlite3
+
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+    monkeypatch.setattr(app_module.settings, "bridge_enabled", True)
+    monkeypatch.setattr(app_module.settings, "bridge_token", "admin-secret-" + "q" * 40)
+    monkeypatch.setattr(app_module.settings, "host", "127.0.0.1")
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/integrations/bridge/clients", json={"name": "Local Agent"},
+            headers={"Authorization": "Bearer " + app_module.settings.bridge_token},
+        )
+    secret = response.json()["client_token"]
+    with sqlite3.connect(tmp_path / "data" / "vyron.db") as connection:
+        stored = connection.execute(
+            "SELECT token_hash FROM integration_clients WHERE client_id=?",
+            (response.json()["client_id"],),
+        ).fetchone()[0]
+    assert stored == hashlib.sha256(secret.encode("utf-8")).hexdigest()
+    assert stored != secret
+
+
+def test_bridge_client_registration_validates_name(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+    monkeypatch.setattr(app_module.settings, "bridge_enabled", True)
+    monkeypatch.setattr(app_module.settings, "bridge_token", "admin-secret-" + "r" * 40)
+    monkeypatch.setattr(app_module.settings, "host", "127.0.0.1")
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/integrations/bridge/clients", json={"name": "../admin"},
+            headers={"Authorization": "Bearer " + app_module.settings.bridge_token},
+        )
+    assert response.status_code == 422
