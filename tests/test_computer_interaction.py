@@ -20,4 +20,4 @@ def test_typed_text_is_bounded_and_nonempty() -> None:
     with pytest.raises(ValueError, match="printable ASCII"):
         validate_text("नमस्ते")
     with pytest.raises(ValueError, match="printable ASCII"):
-        validate_text("bad\\ntext")
+        validate_text("bad\ntext")
