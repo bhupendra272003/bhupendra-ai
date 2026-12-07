@@ -71,6 +71,7 @@ class BOneWakeService : Service() {
             stopSelf()
             return
         }
+        getSharedPreferences("b_one_wake", MODE_PRIVATE).edit().putBoolean("enabled", true).apply()
         speechOutput = OfflineSpeechOutput(applicationContext)
         startWakeListening(modelPath)
     }
@@ -90,13 +91,18 @@ class BOneWakeService : Service() {
             onPartial = {},
             onFinal = {},
             wakeWordMode = true,
-            onWakeWord = {
+            onWakeWord = { commandAfterWake ->
                 val previous = voiceSession
                 voiceSession = null
                 previous?.closeThen {
                     if (!stopping) {
-                        updateNotification("B-One heard you • listening for command")
-                        startCommandListening(modelPath)
+                        if (commandAfterWake.isNotBlank()) {
+                            updateNotification("B-One heard your command")
+                            handleSpokenCommand(commandAfterWake, modelPath)
+                        } else {
+                            updateNotification("B-One heard you • listening for command")
+                            startCommandListening(modelPath)
+                        }
                     }
                 }
             }
@@ -115,23 +121,30 @@ class BOneWakeService : Service() {
                 ) mainHandler.post { updateNotification("B-One microphone needs attention") }
             },
             onPartial = {},
-            onFinal = { spokenText ->
-                val reply = VoiceCommandRouter.execute(applicationContext, spokenText)
-                    ?: "I heard you, but that action is not supported yet. Please open Bhupendra's AI for chat."
-                speechOutput?.speak(reply)
-                val current = voiceSession
-                voiceSession = null
-                current?.closeThen {
-                    if (!stopping) {
-                        updateNotification("Listening for Hey B-One")
-                        startWakeListening(modelPath)
-                    }
-                }
-            },
+            onFinal = { spokenText -> handleSpokenCommand(spokenText, modelPath) },
             wakeWordMode = false
         )
         voiceSession = session
         session.start()
+    }
+
+    private fun handleSpokenCommand(spokenText: String, modelPath: String) {
+        val reply = VoiceCommandRouter.execute(applicationContext, spokenText)
+            ?: "I heard you, but that action is not supported yet. Please open Bhupendra's AI for chat."
+        speechOutput?.speak(reply)
+        val current = voiceSession
+        voiceSession = null
+        if (current != null) {
+            current.closeThen {
+                if (!stopping) {
+                    updateNotification("Listening for Hey B-One")
+                    startWakeListening(modelPath)
+                }
+            }
+        } else if (!stopping) {
+            updateNotification("Listening for Hey B-One")
+            startWakeListening(modelPath)
+        }
     }
 
     private fun createNotificationChannel() {
@@ -181,6 +194,7 @@ class BOneWakeService : Service() {
     private fun stopAssistant() {
         if (stopping) return
         stopping = true
+        getSharedPreferences("b_one_wake", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
         voiceSession?.close()
         voiceSession = null
         speechOutput?.close()
