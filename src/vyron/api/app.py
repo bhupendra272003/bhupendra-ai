@@ -1,3 +1,5 @@
+import base64
+import binascii
 import json
 import re
 import sqlite3
@@ -122,7 +124,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title=settings.app_name, version="0.6.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.7.0", lifespan=lifespan)
 
 
 class ChatRequest(BaseModel):
@@ -147,9 +149,41 @@ class AgentStepRunRequest(BaseModel):
     additional_context: str = Field(default="", max_length=4000)
 
 
+class VisionRequest(BaseModel):
+    prompt: str = Field(default="Describe this image accurately. Separate visible facts from uncertainty.", min_length=1, max_length=2000)
+    image_base64: str = Field(min_length=1, max_length=7_000_000)
+    mime_type: Literal["image/png", "image/jpeg", "image/webp"]
+
+
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "vyron-ai", "version": "0.6.0"}
+    return {"status": "ok", "service": "vyron-ai", "version": "0.7.0"}
+
+
+@app.post("/api/v1/vision/analyze")
+async def analyze_image(request: VisionRequest) -> dict[str, str]:
+    """Analyse a user-selected image with the configured local Ollama vision model."""
+    try:
+        image_bytes = base64.b64decode(request.image_base64, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="Image data must be valid base64.") from exc
+    if not image_bytes or len(image_bytes) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Image must be between 1 byte and 5 MiB.")
+    signatures = {
+        "image/png": image_bytes.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])),
+        "image/jpeg": image_bytes.startswith(bytes([255, 216, 255])),
+        "image/webp": len(image_bytes) >= 12 and image_bytes[:4] == b"RIFF" and image_bytes[8:12] == b"WEBP",
+    }
+    if not signatures[request.mime_type]:
+        raise HTTPException(status_code=400, detail="Image content does not match the declared PNG, JPEG, or WebP type.")
+    if not settings.ollama_vision_model.strip():
+        raise HTTPException(status_code=503, detail="Configure VYRON_OLLAMA_VISION_MODEL first.")
+    provider = OllamaProvider(settings.ollama_base_url, settings.ollama_vision_model)
+    try:
+        analysis = await provider.analyze_image(request.prompt, request.image_base64)
+    except (httpx.HTTPError, RuntimeError) as exc:
+        raise HTTPException(status_code=502, detail=f"Local vision provider error: {exc}") from exc
+    return {"provider": "ollama", "model": settings.ollama_vision_model, "analysis": analysis, "stored": "false"}
 
 
 @app.get("/api/v1/providers")
