@@ -224,7 +224,7 @@ fun ModelManagerScreen(
                                     when (val result = activationService.activate(model, chosenManifest)) {
                                         is ModelRuntimeActivationResult.Rejected -> status = "Activation blocked: ${result.reason}"
                                         is ModelRuntimeActivationResult.Activated -> {
-                                            status = "Preflight passed. Provider connected to VYRON AI chat. Model loading will be attempted when you send the first message."
+                                            status = "Preflight passed. Provider connected to VYRON AI. Native model initialization runs on-device; the first message retries if initialization failed."
                                             onProviderActivated(result.provider)
                                         }
                                     }
