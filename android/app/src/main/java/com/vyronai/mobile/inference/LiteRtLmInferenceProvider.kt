@@ -6,6 +6,7 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
 import java.io.File
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
@@ -42,7 +43,7 @@ class LiteRtLmInferenceProvider(
             try {
                 if (conversation == null) initialize()
                 val output = StringBuilder()
-                // The published 0.19.1 Android artifact still exposes the Flow overload as sendMessageAsync(text).
+                // The published 0.19.1 Android artifact exposes the Flow overload as sendMessageAsync(text).
                 checkNotNull(conversation).sendMessageAsync(prompt).collect { chunk ->
                     output.append(chunk.toString())
                 }
@@ -57,7 +58,34 @@ class LiteRtLmInferenceProvider(
         }
     }
 
-    private fun initialize() {
+    override suspend fun restoreConversation(history: List<InferenceTurn>) {
+        if (closed) return
+        withContext(dispatcher) {
+            if (closed || !modelFile.isFile || modelFile.length() <= 0L) return@withContext
+            try {
+                if (engine == null) {
+                    initialize(history)
+                } else {
+                    conversation?.close()
+                    conversation = checkNotNull(engine).createConversation(conversationConfig(history))
+                }
+            } catch (_: Exception) {
+                conversation = null
+            }
+        }
+    }
+
+    private fun conversationConfig(history: List<InferenceTurn>) = ConversationConfig(
+        systemInstruction = Contents.of(systemInstruction),
+        // Restore a bounded recent window to avoid unbounded prompt growth on low-memory phones.
+        initialMessages = history.asSequence()
+            .filter { it.text.isNotBlank() }
+            .takeLast(12)
+            .map { if (it.fromUser) Message.user(it.text) else Message.model(it.text) }
+            .toList()
+    )
+
+    private fun initialize(history: List<InferenceTurn> = emptyList()) {
         check(!closed) { "Inference provider is closed." }
         if (!cacheDirectory.exists() && !cacheDirectory.mkdirs()) {
             error("Unable to create the private inference cache.")
@@ -73,9 +101,7 @@ class LiteRtLmInferenceProvider(
         candidate.initialize()
         engine = candidate
         try {
-            conversation = candidate.createConversation(
-                ConversationConfig(systemInstruction = Contents.of(systemInstruction))
-            )
+            conversation = candidate.createConversation(conversationConfig(history))
         } catch (error: Exception) {
             engine = null
             candidate.close()
@@ -91,7 +117,6 @@ class LiteRtLmInferenceProvider(
     override fun close() {
         if (closed) return
         closed = true
-        // Queue cleanup behind active generation; never block the lifecycle thread.
         try {
             executor.execute {
                 try {
