@@ -23,12 +23,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build portable desktop folder
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+      - name: Build portable desktop folder and installer
         shell: pwsh
         run: ./scripts/build_windows.ps1
       - name: Package portable ZIP
         shell: pwsh
         run: Compress-Archive -Path "dist/VYRON-AI/*" -DestinationPath "dist/VYRON-AI-windows-portable.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VYRON-AI-windows-installer
+          path: dist/VYRON-AI-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: VYRON-AI-windows-portable
