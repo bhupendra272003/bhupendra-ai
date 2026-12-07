@@ -54,3 +54,10 @@ def test_bridge_authenticates_and_exposes_only_read_only_capabilities(monkeypatc
     assert {item["id"] for item in capabilities.json()["capabilities"]} == {
         "health", "provider_status"
     }
+
+
+def test_bridge_client_endpoints_are_hidden_when_disabled(monkeypatch) -> None:
+    monkeypatch.setattr(app_module.settings, "bridge_enabled", False)
+    with TestClient(app) as client:
+        response = client.get("/api/v1/integrations/bridge/clients")
+    assert response.status_code == 404

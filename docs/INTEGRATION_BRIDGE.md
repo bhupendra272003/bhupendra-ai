@@ -45,3 +45,17 @@ The configured host check is a guardrail, not a substitute for OS firewall rules
 ## Disable
 
 Set `VYRON_BRIDGE_ENABLED=false` (or remove the setting) and restart the API. The bridge is disabled by default.
+
+## Client registration and connection monitoring (Milestone 13)
+
+The bridge administrator token can manage local clients:
+
+- `POST /api/v1/integrations/bridge/clients` with JSON `{"name":"VYRON Desktop"}` registers a client.
+- The response contains a generated client bearer token **once**. Copy it to the client securely; it is never retrievable later.
+- `GET /api/v1/integrations/bridge/clients` lists client IDs, names, status, creation time, and last heartbeat (never credentials or hashes).
+- `DELETE /api/v1/integrations/bridge/clients/{client_id}` revokes an active client immediately.
+- `GET /api/v1/integrations/bridge/clients/{client_id}/heartbeat` validates the client's own bearer token and updates its last-seen timestamp.
+
+Administrator operations require the bridge master bearer token. Client heartbeats require the client ID plus its individual bearer token. Client secrets are generated with a cryptographically secure random generator; only SHA-256 hashes are stored. Revoked clients cannot heartbeat. Registration accepts a short display name only; clients receive the same fixed read-only capability catalog. No client endpoint accepts commands or arbitrary capability grants.
+
+The connection manager is an API foundation: it records last-seen timestamps when clients heartbeat. It does not run a background scheduler or automatically reconnect clients; each client controls its own polling/retry behavior.

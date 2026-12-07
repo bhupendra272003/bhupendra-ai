@@ -23,7 +23,7 @@ VYRON AI is an independent project and is not part of the VyronOS source tree. F
 - Optional PySide6 desktop interface for chat, voice, local image analysis, supervised computer interaction, workflows, memory, and approved tools
 - On-demand screenshot preview, local vision suggestions for visible UI controls, and individually approved single-click or bounded text-entry actions (optional computer extra)
 - Local image understanding through a separately configured Ollama vision model (PNG, JPEG, WebP; up to 5 MiB)
-- Optional authenticated integration bridge foundation with read-only capabilities; disabled by default and loopback-only
+- Optional authenticated integration bridge with one-time client credentials, revocation, and heartbeat monitoring; disabled by default and loopback-only
 - Cloud disabled by default; no automatic local-to-cloud fallback
 - Environment-based configuration and loopback-only default binding
 - Windows PowerShell and Ubuntu setup scripts
@@ -156,10 +156,11 @@ Cloud requests require per-request consent, cloud enabled in local configuration
 10. Supervised computer interaction — first local desktop control layer
 11. Visual UI understanding — local suggestion-only foundation complete
 12. Optional VyronOS integration bridge — authenticated read-only foundation (disabled by default)
+13. Integration client registration, revocation, and connection heartbeat management — foundation complete
 
 ## Optional integration bridge
 
-The bridge is disabled by default. To enable its read-only handshake and capability catalog, set `VYRON_BRIDGE_ENABLED=true` and provide a private random `VYRON_BRIDGE_TOKEN` of at least 32 characters in your local `.env`. Keep `VYRON_HOST=127.0.0.1`; the bridge refuses requests if the configured bind host is not loopback. Clients must send `Authorization: Bearer <token>`. The bridge exposes status, handshake, and a fixed read-only capability list only; it does not provide remote commands, file access, workflow execution, screen capture, or computer control. See [docs/INTEGRATION_BRIDGE.md](docs/INTEGRATION_BRIDGE.md).
+The bridge is disabled by default. To enable its read-only handshake and capability catalog, set `VYRON_BRIDGE_ENABLED=true` and provide a private random `VYRON_BRIDGE_TOKEN` of at least 32 characters in your local `.env`. Keep `VYRON_HOST=127.0.0.1`; the bridge refuses requests if the configured bind host is not loopback. Clients must send `Authorization: Bearer <token>`. The bridge exposes status, handshake, client registration/list/revocation, authenticated heartbeats, and a fixed read-only capability list only. Client secrets are shown once and stored as SHA-256 hashes. It does not provide remote commands, file access, workflow execution, screen capture, or computer control. See [docs/INTEGRATION_BRIDGE.md](docs/INTEGRATION_BRIDGE.md).
 
 ## VyronOS preservation rule
 
