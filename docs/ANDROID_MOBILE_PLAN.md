@@ -1,6 +1,6 @@
 # Android mobile application architecture
 
-**Status: architecture proposal; no Android APK exists yet.**
+**Status: Phase 2 shell implemented and CI-built.** PR #21 is merged. A debug APK artifact was produced by GitHub Actions; physical OPPO A16 installation and compatibility testing are still pending. The current app is a UI shell with placeholder replies, not an AI assistant.
 
 This document defines the first mobile workstream for VYRON AI. It deliberately separates a true offline Android assistant from an optional companion connection to a laptop. The Android app must not depend on the laptop or internet for its core offline chat mode.
 
@@ -58,15 +58,20 @@ This document defines the first mobile workstream for VYRON AI. It deliberately 
 ## Mobile feature phases
 
 ### Phase 1 — Architecture and compatibility discovery
-- Confirm target Android device specifications and supported Android version.
-- Select the on-device inference runtime and a small-model compatibility matrix.
-- Define mobile API contract, pairing flow, data ownership, and threat model.
-- No LAN exposure or APK release in this phase.
+- [x] Define standalone offline and optional laptop companion modes.
+- [x] Define data ownership, privacy, security boundaries, and pairing requirements.
+- [x] Record OPPO A16 as the first target (4 GB RAM; verify exact Android version on device).
+- [ ] Confirm the phone's installed Android version and available storage.
+- [ ] Select an inference runtime and small-model compatibility matrix only after device details and benchmark criteria are confirmed.
+- No LAN exposure.
 
 ### Phase 2 — Native app shell
-- Kotlin/Compose app shell, navigation, theme, onboarding, settings, and local chat UI.
-- Add repository interfaces and a fake/local deterministic provider for UI tests.
-- No real network pairing until authentication is ready.
+- [x] Kotlin/Compose launcher and local chat shell.
+- [x] Explicit placeholder messaging so users are not misled about AI inference.
+- [x] No INTERNET permission, network client, model runtime, cloud provider, or laptop pairing.
+- [x] GitHub Actions debug APK build and artifact upload.
+- [ ] Install and smoke-test on the physical OPPO A16; record Android version, startup, layout, and basic interaction.
+- Repository interfaces and production inference remain future work.
 
 ### Phase 3 — On-device inference
 - Integrate the selected local inference runtime behind a provider interface.
@@ -106,7 +111,8 @@ The app may advertise Standalone Offline only when all of the following pass on 
 - The existing Windows desktop UI is PySide6; it is not an Android application and cannot be installed as an Android app.
 - The Windows installer and portable build do not bundle Ollama or its model files.
 - The current API defaults to loopback and its existing integration bridge is disabled by default and intentionally limited.
-- No Android source module, APK, AAB, or mobile pairing implementation is present yet.
+- The Android source module and a CI-built debug APK artifact now exist.
+- The APK is a development UI shell only. No model runtime, inference, persistent chat history, AAB, or mobile pairing implementation exists yet.
 
 ## Inputs needed before selecting a phone model
 
