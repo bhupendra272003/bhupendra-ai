@@ -2,6 +2,7 @@ package com.vyronai.mobile.voice
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
@@ -12,19 +13,24 @@ sealed class VoiceCommand {
     object OpenWifiSettings : VoiceCommand()
     object OpenBluetoothSettings : VoiceCommand()
     object OpenCamera : VoiceCommand()
+    data class OpenApp(val appName: String) : VoiceCommand()
     data class DialNumber(val number: String) : VoiceCommand()
     data class SetTimer(val seconds: Int) : VoiceCommand()
 }
 
 object VoiceCommandRouter {
     private val timerPattern = Regex(
-        """^(?:hey vyron[, ]*)?(?:set )?timer for (\d{1,5}) (second|seconds|sec|minute|minutes|min|hour|hours)$""",
+        """^(?:hey\s+(?:b\s*one|bee\s+one)[, ]*)?(?:set )?timer for (\d{1,5}) (second|seconds|sec|minute|minutes|min|hour|hours)$""",
         RegexOption.IGNORE_CASE
     )
     private val dialPattern = Regex("""^(?:please )?(?:call|dial) ([+0-9() .-]{5,24})$""", RegexOption.IGNORE_CASE)
+    private val openAppPattern = Regex("""^(?:open|launch|start) ([a-z0-9][a-z0-9 ._+-]{0,39})$""", RegexOption.IGNORE_CASE)
 
     fun parse(raw: String): VoiceCommand? {
-        val text = raw.trim().lowercase().replace(Regex("""[.!?]+$"""), "").trim()
+        val text = raw.trim().lowercase()
+            .replace(Regex("""[.!?]+$"""), "")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
         return when (text) {
             "open settings", "open phone settings", "settings" -> VoiceCommand.OpenSettings
             "open wifi settings", "open wi-fi settings", "turn on wifi", "turn on wi-fi" ->
@@ -44,17 +50,34 @@ object VoiceCommandRouter {
                     val seconds = amount.toLong() * multiplier
                     if (seconds !in 1..86_400) null else VoiceCommand.SetTimer(seconds.toInt())
                 } else {
-                    val dial = dialPattern.matchEntire(text) ?: return null
-                    val number = dial.groupValues[1].filter { it.isDigit() }
-                    if (number.length in 5..15) VoiceCommand.DialNumber(number) else null
+                    val dial = dialPattern.matchEntire(text)
+                    if (dial != null) {
+                        val number = dial.groupValues[1].filter { it.isDigit() }
+                        if (number.length in 5..15) return VoiceCommand.DialNumber(number)
+                    }
+                    val app = openAppPattern.matchEntire(text)?.groupValues?.get(1)?.trim()
+                        ?: return null
+                    val normalized = normalizeAppName(app)
+                    if (normalized in setOf("settings", "wifi settings", "bluetooth settings", "camera")) {
+                        null
+                    } else {
+                        val canonical = when (normalized) {
+                            "ig", "insta" -> "instagram"
+                            "whatsapp messenger" -> "whatsapp"
+                            else -> app
+                        }
+                        VoiceCommand.OpenApp(canonical)
+                    }
                 }
             }
         }
     }
 
-    /** Opens user-confirmable Android system surfaces; never places a call or changes a setting silently. */
+    /** Opens user-confirmable Android system surfaces or a uniquely matched installed launcher app. */
     fun execute(context: Context, raw: String): String? {
         val command = parse(raw) ?: return null
+        if (command is VoiceCommand.OpenApp) return openInstalledApp(context, command.appName)
+
         val intent = when (command) {
             VoiceCommand.OpenSettings -> Intent(Settings.ACTION_SETTINGS)
             VoiceCommand.OpenWifiSettings -> Intent(Settings.ACTION_WIFI_SETTINGS)
@@ -64,8 +87,9 @@ object VoiceCommandRouter {
             is VoiceCommand.SetTimer -> Intent(AlarmClock.ACTION_SET_TIMER).apply {
                 putExtra(AlarmClock.EXTRA_LENGTH, command.seconds)
                 putExtra(AlarmClock.EXTRA_SKIP_UI, false)
-                putExtra(AlarmClock.EXTRA_MESSAGE, "VYRON timer")
+                putExtra(AlarmClock.EXTRA_MESSAGE, "B-ONE timer")
             }
+            is VoiceCommand.OpenApp -> return openInstalledApp(context, command.appName)
         }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         return try {
@@ -77,9 +101,41 @@ object VoiceCommandRouter {
                 VoiceCommand.OpenCamera -> "Opening camera."
                 is VoiceCommand.DialNumber -> "Opening the dialler. Review the number before placing the call."
                 is VoiceCommand.SetTimer -> "Opening the clock app to set your timer."
+                is VoiceCommand.OpenApp -> "Opening ${command.appName}."
             }
         } catch (_: Exception) {
             "I couldn't open that feature on this phone."
         }
     }
+
+    private fun openInstalledApp(context: Context, requestedName: String): String {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val activities = try {
+            @Suppress("DEPRECATION")
+            context.packageManager.queryIntentActivities(launcherIntent, 0)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val requested = normalizeAppName(requestedName)
+        val exact = activities.filter {
+            normalizeAppName(it.loadLabel(context.packageManager).toString()) == requested
+        }
+        val candidates = if (exact.isNotEmpty()) exact else activities.filter {
+            normalizeAppName(it.loadLabel(context.packageManager).toString()).startsWith(requested)
+        }
+        if (candidates.isEmpty()) return "I couldn't find an installed app named $requestedName."
+        if (candidates.size > 1) return "I found more than one app matching $requestedName. Please say its full app name."
+        val activity = candidates.first().activityInfo
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(activity.packageName)
+            ?: return "I found $requestedName, but Android did not provide a launch action."
+        return try {
+            context.startActivity(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening ${activity.loadLabel(context.packageManager)}."
+        } catch (_: Exception) {
+            "Android couldn't open $requestedName."
+        }
+    }
+
+    private fun normalizeAppName(value: String): String =
+        value.lowercase().filter { it.isLetterOrDigit() }
 }
