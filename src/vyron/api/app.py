@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from vyron.agents.models import StepResult, WorkflowApproval, WorkflowPlan
 from vyron.config.settings import get_settings
+from vyron.desktop.onboarding import inspect_ollama
 from vyron.integrations.bridge import router as bridge_router
 from vyron.providers.ollama import OllamaProvider
 from vyron.providers.openai_responses import OpenAIResponsesProvider
@@ -131,7 +132,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title=settings.app_name, version="0.9.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.10.0", lifespan=lifespan)
 app.include_router(bridge_router)
 
 
@@ -165,7 +166,68 @@ class VisionRequest(BaseModel):
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "vyron-ai", "version": "0.9.0"}
+    return {"status": "ok", "service": "vyron-ai", "version": "0.10.0"}
+
+
+@app.get("/api/v1/diagnostics")
+def diagnostics() -> dict[str, object]:
+    """Return read-only local readiness information without exposing paths or secrets."""
+    ollama = inspect_ollama(settings.ollama_base_url, timeout=3.0)
+    models = ollama.get("models", []) if ollama.get("ok") else []
+    chat_model = settings.ollama_model.strip()
+    vision_model = settings.ollama_vision_model.strip()
+    chat_available = bool(chat_model and chat_model in models)
+    vision_configured = bool(vision_model)
+    vision_available = bool(vision_configured and vision_model in models)
+
+    database_path = settings.data_dir / "vyron.db"
+    workspace_path = settings.data_dir / "workspace"
+    database_exists = database_path.is_file()
+    database_integrity = "missing"
+    database_size = 0
+    if database_exists:
+        try:
+            database_size = database_path.stat().st_size
+            with sqlite3.connect(f"{database_path.resolve().as_uri()}?mode=ro", uri=True, timeout=2.0) as connection:
+                check = connection.execute("PRAGMA quick_check").fetchone()
+            database_integrity = "ok" if check and check[0] == "ok" else "error"
+        except (OSError, sqlite3.Error, ValueError):
+            database_integrity = "error"
+
+    workspace_exists = workspace_path.is_dir()
+    workspace_writable = workspace_exists and __import__("os").access(workspace_path, __import__("os").W_OK)
+    storage_ready = database_integrity == "ok" and workspace_writable
+
+    return {
+        "overall": "ready" if ollama.get("ok") and chat_available and storage_ready else "attention",
+        "api": {"status": "ok", "version": "0.10.0"},
+        "ollama": {
+            "status": "ready" if ollama.get("ok") else "unavailable",
+            "version": ollama.get("version", ""),
+            "installed_model_count": len(models),
+            "chat_model": chat_model,
+            "chat_model_status": "available" if chat_available else "missing",
+        },
+        "vision": {
+            "model": vision_model,
+            "status": "not_configured" if not vision_configured else (
+                "available" if vision_available else "missing"
+            ),
+        },
+        "storage": {
+            "status": "ready" if storage_ready else "attention",
+            "database": {
+                "exists": database_exists,
+                "integrity": database_integrity,
+                "size_bytes": database_size,
+            },
+            "workspace": {
+                "exists": workspace_exists,
+                "writable": workspace_writable,
+            },
+        },
+        "privacy": "local_checks_only_no_credentials_or_file_paths_returned",
+    }
 
 
 @app.post("/api/v1/vision/analyze")
