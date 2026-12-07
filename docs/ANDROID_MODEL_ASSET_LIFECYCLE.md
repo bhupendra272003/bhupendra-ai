@@ -115,4 +115,4 @@ Do not bundle model binaries in Git, APK, or AAB during this milestone. Model li
 - Model conversion, quantization, or archive extraction on the phone.
 - Runtime-specific loading code and model selection for the OPPO A16.
 
-These are deferred until the physical device's Android version, ABI, free storage, and memory behavior are confirmed.
+The user has confirmed Android 12 on the physical OPPO A16. Exact ColorOS build, CPU ABI, free internal storage, and memory behavior remain to be measured before choosing model limits or a runtime.
