@@ -1,9 +1,14 @@
 package com.vyronai.mobile
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +67,9 @@ import com.vyronai.mobile.chat.LocalConversationStore
 import com.vyronai.mobile.chat.LocalChatMessage
 import com.vyronai.mobile.chat.LocalConversation
 import com.vyronai.mobile.chat.LocalMessageRole
+import com.vyronai.mobile.voice.OfflineVoiceModelStore
+import com.vyronai.mobile.voice.OfflineVoiceSession
+import com.vyronai.mobile.voice.OfflineSpeechOutput
 
 private data class ChatMessage(val id: String, val text: String, val fromUser: Boolean, val createdAtEpochMs: Long)
 
@@ -132,6 +141,60 @@ private fun VyronMobileShell(
     var showDeleteAllConfirmation by remember { mutableStateOf(false) }
     var storageNotice by remember { mutableStateOf("Conversation history is stored only on this device.") }
     val scope = rememberCoroutineScope()
+    val voiceModelStore = remember(context) { OfflineVoiceModelStore(context) }
+    var voiceModelPath by remember { mutableStateOf(voiceModelStore.installedModelPath()) }
+    var voiceStatus by remember { mutableStateOf("Offline voice model not installed. Import a Vosk model ZIP to enable microphone input.") }
+    var voiceSession by remember { mutableStateOf<OfflineVoiceSession?>(null) }
+    var speakReplies by remember { mutableStateOf(true) }
+    val speechOutput = remember(context) { OfflineSpeechOutput(context) { voiceStatus = it } }
+
+    fun startVoiceCapture() {
+        val modelPath = voiceModelPath
+        if (modelPath == null) {
+            voiceStatus = "Import a Vosk offline language-model ZIP before using the microphone."
+            return
+        }
+        voiceSession?.close()
+        val session = OfflineVoiceSession(
+            modelPath = modelPath,
+            onStatus = { voiceStatus = it },
+            onPartial = { voiceStatus = "Listening: $it" },
+            onFinal = { text ->
+                draft = listOf(draft.trim(), text.trim()).filter { it.isNotBlank() }.joinToString(" ")
+                voiceStatus = "Voice captured offline. Review the text, then tap Send."
+            }
+        )
+        voiceSession = session
+        session.start()
+    }
+
+    val microphonePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startVoiceCapture()
+        else voiceStatus = "Microphone permission was denied. Text chat still works."
+    }
+    val voiceModelPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                voiceStatus = "Importing offline voice model…"
+                try {
+                    voiceModelPath = voiceModelStore.importZip(uri)
+                    voiceStatus = "Offline voice model installed. Microphone input is ready."
+                } catch (error: Exception) {
+                    voiceStatus = "Voice model import failed: ${error.message ?: "invalid ZIP"}"
+                }
+            }
+        }
+    }
+    DisposableEffect(voiceSession) {
+        onDispose { voiceSession?.close() }
+    }
+    DisposableEffect(speechOutput) {
+        onDispose { speechOutput.close() }
+    }
 
     // When a model is activated, seed its native conversation from the visible local chat.
     LaunchedEffect(provider) {
@@ -218,7 +281,26 @@ private fun VyronMobileShell(
                     Button(onClick = onOpenModels, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Models") }
                     Button(onClick = onOpenDiagnostics, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Device") }
                     Button(onClick = onOpenAbout, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("About") }
+                    OutlinedButton(onClick = { voiceModelPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) }) { Text("Voice model") }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        speakReplies = !speakReplies
+                        voiceStatus = if (speakReplies) "Spoken replies enabled when an offline TTS voice is installed." else "Spoken replies disabled."
+                    }) { Text(if (speakReplies) "Voice replies ON" else "Voice replies OFF") }
+                    OutlinedButton(onClick = {
+                        if (voiceSession != null) {
+                            voiceSession?.stop()
+                            voiceSession?.close()
+                            voiceSession = null
+                        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            startVoiceCapture()
+                        } else {
+                            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    }) { Text(if (voiceSession == null) "🎙 Mic" else "Stop mic") }
+                }
+                Text(voiceStatus, color = Color(0xFF91A0BA), fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { showHistory = !showHistory },
@@ -389,6 +471,11 @@ private fun VyronMobileShell(
                                         "The local model could not start or generate a reply. Check that the model and manifest are compatible, then try again."
                                 }
                                 messages.add(ChatMessage(UUID.randomUUID().toString(), reply, false, System.currentTimeMillis()))
+                                if (speakReplies && result is InferenceResult.Success) {
+                                    if (!speechOutput.speak(reply)) {
+                                        voiceStatus = "No ready offline TTS voice. Install an offline voice in Android settings."
+                                    }
+                                }
                                 try {
                                     persistCurrentConversation()
                                 } catch (_: Exception) {
