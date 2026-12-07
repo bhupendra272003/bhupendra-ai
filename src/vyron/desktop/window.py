@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from vyron.desktop.client import VYRONClient
+from vyron.desktop.onboarding import inspect_ollama, save_local_model_settings
 
 
 class Task(QThread):
@@ -56,6 +57,7 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.setCentralWidget(self.tabs)
         self.statusBar().showMessage("Connecting to local VYRON API…")
+        self._build_onboarding_tab()
         self._build_chat_tab()
         self._build_vision_tab()
         self._build_computer_tab()
@@ -65,6 +67,7 @@ class MainWindow(QMainWindow):
         self._build_integrations_tab()
         self._run(self.client.get, "/health", on_success=self._health_ready)
         self._run(self.client.get, "/api/v1/providers", on_success=self._providers_ready)
+        self._check_ollama()
 
     def _run(
         self,
@@ -115,6 +118,103 @@ class MainWindow(QMainWindow):
         self.cloud_consent.setEnabled(enabled)
         self.cloud_consent.setText(
             "I explicitly consent to sending this message to OpenAI for this request"
+        )
+
+    def _build_onboarding_tab(self) -> None:
+        from vyron.config.settings import get_settings
+
+        settings = get_settings()
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(QLabel(
+            "Welcome to VYRON AI. The desktop app uses your local VYRON API and Ollama by default. "
+            "This setup checks local readiness only; it never downloads models or enables cloud access."
+        ))
+        form = QFormLayout()
+        self.onboarding_ollama_url = QLineEdit(settings.ollama_base_url)
+        self.onboarding_model = QComboBox()
+        self.onboarding_model.setEditable(True)
+        self.onboarding_model.addItem(settings.ollama_model)
+        form.addRow("Local Ollama address", self.onboarding_ollama_url)
+        form.addRow("Preferred local model", self.onboarding_model)
+        layout.addLayout(form)
+        self.onboarding_status = QLabel("Checking local Ollama…")
+        self.onboarding_status.setWordWrap(True)
+        layout.addWidget(self.onboarding_status)
+        actions = QHBoxLayout()
+        self.onboarding_check_button = QPushButton("Check again")
+        self.onboarding_check_button.clicked.connect(self._check_ollama)
+        save = QPushButton("Save local settings")
+        save.clicked.connect(self._save_onboarding_settings)
+        skip = QPushButton("Skip for now")
+        skip.clicked.connect(lambda: self.onboarding_status.setText(
+            "Setup skipped. You can return here at any time to check Ollama and choose a local model."
+        ))
+        actions.addWidget(self.onboarding_check_button)
+        actions.addWidget(save)
+        actions.addWidget(skip)
+        layout.addLayout(actions)
+        layout.addWidget(QLabel(
+            "If Ollama is not installed, install it separately. If no model is listed, open a terminal "
+            "and pull one yourself (for example: ollama pull llama3.2:3b). VYRON will not start a download."
+        ))
+        layout.addStretch(1)
+        self.tabs.addTab(page, "Welcome & Setup")
+
+    def _check_ollama(self) -> None:
+        base_url = self.onboarding_ollama_url.text().strip()
+        self.onboarding_status.setText("Checking local Ollama version and installed models…")
+        self.onboarding_check_button.setEnabled(False)
+        self._run(
+            lambda: inspect_ollama(base_url),
+            on_success=self._ollama_check_ready,
+        )
+
+    def _ollama_check_ready(self, result: dict[str, object]) -> None:
+        self.onboarding_check_button.setEnabled(True)
+        if not result.get("ok"):
+            error = str(result.get("error") or "Ollama is not available.")
+            self.onboarding_status.setText(
+                "Ollama is not ready. Start the local Ollama service or install it, then choose "
+                f"Check again. Details: {error}"
+            )
+            return
+        models = result.get("models", [])
+        if isinstance(models, list):
+            current = self.onboarding_model.currentText().strip()
+            self.onboarding_model.clear()
+            for model in models:
+                if isinstance(model, str):
+                    self.onboarding_model.addItem(model)
+            if current and self.onboarding_model.findText(current) < 0:
+                self.onboarding_model.addItem(current)
+            self.onboarding_model.setCurrentText(current)
+        selected = self.onboarding_model.currentText().strip()
+        installed = selected in models if isinstance(models, list) else False
+        model_state = "selected model is installed" if installed else "selected model is not installed yet"
+        self.onboarding_status.setText(
+            f"Ollama is reachable · version {result.get('version', 'unknown')} · "
+            f"{len(models) if isinstance(models, list) else 0} model(s) found · {model_state}. "
+            "No model was downloaded."
+        )
+
+    def _save_onboarding_settings(self) -> None:
+        from pathlib import Path
+
+        try:
+            save_local_model_settings(
+                Path.cwd() / ".env",
+                self.onboarding_ollama_url.text(),
+                self.onboarding_model.currentText(),
+            )
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Could not save local settings", str(exc))
+            return
+        QMessageBox.information(
+            self,
+            "Local settings saved",
+            "Your Ollama address and preferred model were saved without changing other .env values. "
+            "Restart VYRON AI for the running API to load the new settings.",
         )
 
     def _build_chat_tab(self) -> None:

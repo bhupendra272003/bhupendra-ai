@@ -20,7 +20,7 @@ VYRON AI is an independent project and is not part of the VyronOS source tree. F
 - Workspace-scoped file listing, UTF-8 text reading, and safe new-file creation
 - SQLite audit trail for approved, rejected, and denied tool attempts
 - Optional local voice transcription (faster-whisper CPU) and speech output (installed OS voices)
-- Optional PySide6 desktop interface for chat, voice, local image analysis, supervised computer interaction, workflows, memory, approved tools, and integration client management
+- Optional PySide6 desktop interface with first-run Ollama setup, chat, voice, local image analysis, supervised computer interaction, workflows, memory, approved tools, and integration client management
 - On-demand screenshot preview, local vision suggestions for visible UI controls, and individually approved single-click or bounded text-entry actions (optional computer extra)
 - Local image understanding through a separately configured Ollama vision model (PNG, JPEG, WebP; up to 5 MiB)
 - Optional authenticated integration bridge with one-time client credentials, revocation, and heartbeat monitoring; disabled by default and loopback-only\n- Desktop integration manager for bridge readiness, authenticated client listing/registration, one-time secret display, and confirmed revocation
@@ -81,7 +81,7 @@ The desktop command starts the API bound to `127.0.0.1` if one is not already ru
 - Vision tab for local PNG/JPEG/WebP image analysis through the configured Ollama vision model.
 - Computer Control tab for on-demand screenshot preview, local UI target suggestions, and one-action-at-a-time approved clicking or typing; install the separate computer extra to enable it.
 
-The app does not open the microphone automatically or run background listening. Tool execution and workflow execution remain separate explicit approvals. The Integrations tab manages local bridge clients using a session-only administrator token; client credentials are displayed once and revocation requires confirmation. For a Windows portable folder build, run `./scripts/build_windows.ps1` in PowerShell on Windows. The `windows-desktop` GitHub Actions workflow can also build a temporary ZIP artifact manually or on a `v*` tag; it is not yet an installer or signed release. See [docs/DESKTOP_APP.md](docs/DESKTOP_APP.md), [docs/LOCAL_COMPUTER_CONTROL.md](docs/LOCAL_COMPUTER_CONTROL.md), and [docs/LOCAL_VISUAL_UI.md](docs/LOCAL_VISUAL_UI.md).
+The Welcome & Setup tab checks the local Ollama service and installed models without downloading anything; saving a model choice updates only the Ollama keys in `.env`, preserving other settings. Restart VYRON to load the saved configuration. The app does not open the microphone automatically or run background listening. Tool execution and workflow execution remain separate explicit approvals. The Integrations tab manages local bridge clients using a session-only administrator token; client credentials are displayed once and revocation requires confirmation. For a Windows portable folder and installer build, run `./scripts/build_windows.ps1` in PowerShell on Windows. The `windows-desktop` GitHub Actions workflow builds temporary installer and portable ZIP artifacts (14-day retention); the installer is unsigned and is not an MSI/MSIX package. See [docs/DESKTOP_APP.md](docs/DESKTOP_APP.md), [docs/LOCAL_COMPUTER_CONTROL.md](docs/LOCAL_COMPUTER_CONTROL.md), and [docs/LOCAL_VISUAL_UI.md](docs/LOCAL_VISUAL_UI.md).
 
 ## Local vision
 
