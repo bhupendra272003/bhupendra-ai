@@ -35,8 +35,8 @@ class Task(QThread):
     succeeded = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, action: Callable[[], Any]) -> None:
-        super().__init__()
+    def __init__(self, action: Callable[[], Any], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
         self.action = action
 
     def run(self) -> None:
@@ -51,6 +51,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.client = client
         self.tasks: list[Task] = []
+        self._closing = False
         self.setWindowTitle("VYRON AI")
         self.resize(1120, 760)
         self.setMinimumSize(820, 600)
@@ -78,7 +79,9 @@ class MainWindow(QMainWindow):
         on_success: Callable[[Any], None] | None = None,
         **kwargs: Any,
     ) -> None:
-        task = Task(lambda: method(*args, **kwargs))
+        if self._closing:
+            return
+        task = Task(lambda: method(*args, **kwargs), self)
         self.tasks.append(task)
         task.succeeded.connect(lambda result, t=task: self._task_success(t, result, on_success))
         task.failed.connect(lambda error, t=task: self._task_failure(t, error))
@@ -88,11 +91,15 @@ class MainWindow(QMainWindow):
     def _task_success(
         self, task: Task, result: Any, callback: Callable[[Any], None] | None
     ) -> None:
+        if self._closing:
+            return
         if callback:
             callback(result)
         self.statusBar().showMessage("Ready", 5000)
 
     def _task_failure(self, task: Task, error: str) -> None:
+        if self._closing:
+            return
         self.statusBar().showMessage("Request failed", 5000)
         if hasattr(self, "computer_analyze_button"):
             self.computer_analyze_button.setEnabled(True)
@@ -1125,8 +1132,12 @@ class MainWindow(QMainWindow):
         self._load_bridge_clients()
 
     def closeEvent(self, event: Any) -> None:
+        self._closing = True
+        # Finish every worker before closing the shared API client. Tasks are
+        # QObject children, so their lifetime is also bounded by this window.
         for task in list(self.tasks):
             task.wait()
+        self.tasks.clear()
         self.client.close()
         super().closeEvent(event)
 

@@ -43,6 +43,10 @@ The **System Diagnostics** tab refreshes `GET /api/v1/diagnostics`. The endpoint
 
 HTTP requests run in Qt worker threads so the window remains responsive during model calls. The UI displays API errors instead of silently retrying through another provider.
 
+### Worker and shutdown lifecycle
+
+Desktop API requests run in window-owned Qt worker threads. Once the user closes the window, VYRON stops accepting new background tasks, ignores late UI callbacks, waits for active requests to finish, and only then closes the shared API client. This prevents workers from using a closed client or trying to update dialogs and widgets during shutdown. A slow in-flight local model request can therefore delay application exit until that request returns.
+
 ## Privacy and security boundaries
 
 - The launcher uses loopback HTTP only. Do not change the API bind address to a LAN/public interface.
