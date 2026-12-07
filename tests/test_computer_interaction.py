@@ -15,7 +15,9 @@ def test_typed_text_is_bounded_and_nonempty() -> None:
     assert validate_text("hello") == "hello"
     with pytest.raises(ValueError, match="Enter text"):
         validate_text("")
-    with pytest.raises(ValueError, match="500 characters"):
-        validate_text("x" * 501)
-    with pytest.raises(ValueError, match="Null characters"):
-        validate_text("bad\\x00text")
+    with pytest.raises(ValueError, match="200 characters"):
+        validate_text("x" * 201)
+    with pytest.raises(ValueError, match="printable ASCII"):
+        validate_text("नमस्ते")
+    with pytest.raises(ValueError, match="printable ASCII"):
+        validate_text("bad\\ntext")
