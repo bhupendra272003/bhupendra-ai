@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import httpx
@@ -38,7 +39,7 @@ class VYRONClient:
         )
 
     def revoke_bridge_client(self, admin_token: str, client_id: str) -> dict[str, Any]:
-        if not client_id or len(client_id) > 64:
+        if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", client_id):
             raise APIError("A valid integration client ID is required.")
         return self._bridge_request(
             "DELETE", f"/api/v1/integrations/bridge/clients/{client_id}", admin_token
