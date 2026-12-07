@@ -30,6 +30,16 @@ class ModelRuntimeActivationServiceTest {
     }
 
     @Test
+    fun activatesOnlyAfterIntegrityManifestAndDeviceChecksPass() = runBlocking {
+        withImportedModel { root, metadata ->
+            val service = service(root, RuntimeDeviceMetrics(35, "arm64-v8a", 4_000_000_000, 4_000_000_000))
+            val result = service.activate(metadata, manifest(metadata.sha256))
+            assertTrue(result is ModelRuntimeActivationResult.Activated)
+            (result as ModelRuntimeActivationResult.Activated).provider.close()
+        }
+    }
+
+    @Test
     fun refusesNonLiteRtManifest() = runBlocking {
         withImportedModel { root, metadata ->
             val service = service(root, RuntimeDeviceMetrics(35, "arm64-v8a", 4_000_000_000, 4_000_000_000))
