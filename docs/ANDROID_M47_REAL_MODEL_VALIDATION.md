@@ -5,13 +5,14 @@
 ## What this adds
 
 - An opt-in Android instrumentation test that accepts a real .litertlm file path.
+- The test requires the expected SHA-256, model source, and exact revision; it verifies the bytes before native runtime initialization.
 - The test constructs the production LiteRT-LM provider, initializes the native runtime through the first prompt, and requires a non-empty generated response.
-- CI assembles the instrumentation APK so test source and Android test dependencies are compile-checked.
-- No model weights are committed, bundled into the APK, downloaded by the app, or fetched by CI.
+- Device logs record model identity, Android version, ABI, available RAM, free app storage, and generation elapsed time.
+- CI assembles the instrumentation APK. No model weights are committed, bundled, downloaded by the app, or fetched by CI.
 
 ## Device procedure
 
-Use a genuine .litertlm model from a documented LiteRT Community model card. Confirm its license, exact revision, file size, architecture support, and device requirements before use. Google documents the Android Kotlin API and the sendMessageAsync(text) Flow interface; model selection remains a separate compatibility decision.
+Use a genuine .litertlm model from a documented LiteRT Community model card. Confirm its license, exact immutable revision, file size, architecture support, and device requirements before use. A matching SHA-256 identifies exact bytes but does not authenticate the publisher or license.
 
 1. Build and install the app plus instrumentation APK:
    cd android
@@ -23,18 +24,21 @@ Use a genuine .litertlm model from a documented LiteRT Community model card. Con
    adb shell mkdir -p /sdcard/Android/data/com.vyronai.mobile/files/vyron-integration
    adb push /absolute/path/to/your-model.litertlm /sdcard/Android/data/com.vyronai.mobile/files/vyron-integration/model.litertlm
 
-3. Run the opt-in native test:
-   ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.modelPath=/sdcard/Android/data/com.vyronai.mobile/files/vyron-integration/model.litertlm
+3. Calculate the model SHA-256 on the host, and run with explicit source/revision metadata:
+   sha256sum /absolute/path/to/your-model.litertlm
+   ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.modelPath=/sdcard/Android/data/com.vyronai.mobile/files/vyron-integration/model.litertlm -Pandroid.testInstrumentationRunnerArguments.modelSha256=REPLACE_WITH_64_HEX_SHA256 -Pandroid.testInstrumentationRunnerArguments.modelSource=OFFICIAL_MODEL_CARD_URL -Pandroid.testInstrumentationRunnerArguments.modelRevision=IMMUTABLE_REVISION
 
-4. Save the device model, Android API, ABI, available RAM, free storage, model source/revision, model SHA-256, test output, cold-start duration, and observed memory behavior with the test report.
+4. Save the test result and logcat evidence:
+   adb logcat -d -s VyronModelValidation:I
+   Record the exact phone model, Android API, ABI, available RAM, free storage, model source/revision, model SHA-256, generation elapsed time, and any crash/thermal observations.
 
 ## Important boundaries
 
-- The test intentionally fails if no modelPath is supplied. It does not silently skip and therefore cannot produce a false green device result.
+- The test intentionally fails if any required argument is missing, the digest is malformed, or the file hash differs. It does not silently skip.
 - CI runs assembleDebugAndroidTest only. A connected physical device and a compatible model are required for connectedDebugAndroidTest.
 - The existing in-app importer still enforces a 512 MiB model-file cap and a 1 GiB free-space reserve. The instrumentation procedure is a separate validation route and does not change those product safeguards.
 - A model being in .litertlm format does not by itself establish that it fits the OPPO A16 or that the selected runtime build supports its architecture.
-- Do not add model requirements to the current unsigned manifest based on guesses. M46 identified that manifest hash binding does not authenticate its publisher.
+- Hash equality does not authenticate the publisher. The app's current user-supplied runtime manifest is still not publisher-signed.
 - A successful test on one device/model pair is evidence only for that exact pair and configuration; it is not a universal compatibility claim.
 
 ## References
