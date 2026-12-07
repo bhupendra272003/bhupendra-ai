@@ -62,6 +62,7 @@ class MainWindow(QMainWindow):
         self._build_workflow_tab()
         self._build_memory_tab()
         self._build_tools_tab()
+        self._build_integrations_tab()
         self._run(self.client.get, "/health", on_success=self._health_ready)
         self._run(self.client.get, "/api/v1/providers", on_success=self._providers_ready)
 
@@ -747,6 +748,171 @@ class MainWindow(QMainWindow):
             {"approved": True, "arguments": arguments},
             on_success=lambda data: self.tool_output.setPlainText(json.dumps(data, indent=2)),
         )
+
+    def _build_integrations_tab(self) -> None:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(QLabel(
+            "Manage registered bridge clients on this machine. The administrator token is "
+            "used for requests only and is never saved by this desktop app."
+        ))
+        self.bridge_status_label = QLabel("Bridge status not checked.")
+        layout.addWidget(self.bridge_status_label)
+        status_button = QPushButton("Refresh bridge status")
+        status_button.clicked.connect(self._refresh_bridge_status)
+        layout.addWidget(status_button)
+        form = QFormLayout()
+        self.bridge_admin_token = QLineEdit()
+        self.bridge_admin_token.setEchoMode(QLineEdit.EchoMode.Password)
+        self.bridge_admin_token.setPlaceholderText("Paste local bridge administrator token")
+        self.bridge_client_name = QLineEdit()
+        self.bridge_client_name.setPlaceholderText("e.g. VYRON Laptop")
+        form.addRow("Administrator token", self.bridge_admin_token)
+        form.addRow("New client name", self.bridge_client_name)
+        layout.addLayout(form)
+        actions = QHBoxLayout()
+        refresh = QPushButton("Load registered clients")
+        refresh.clicked.connect(self._load_bridge_clients)
+        register = QPushButton("Register client")
+        register.clicked.connect(self._register_bridge_client)
+        revoke = QPushButton("Revoke selected client")
+        revoke.clicked.connect(self._revoke_bridge_client)
+        actions.addWidget(refresh)
+        actions.addWidget(register)
+        actions.addWidget(revoke)
+        layout.addLayout(actions)
+        self.bridge_clients_combo = QComboBox()
+        self.bridge_clients_combo.addItem("Load clients to select one")
+        layout.addWidget(self.bridge_clients_combo)
+        self.bridge_clients_output = QPlainTextEdit()
+        self.bridge_clients_output.setReadOnly(True)
+        self.bridge_clients_output.setPlaceholderText("Client IDs, status, creation time and last heartbeat appear here.")
+        layout.addWidget(self.bridge_clients_output, 1)
+        self.tabs.addTab(page, "Integrations")
+        self._refresh_bridge_status()
+
+    def _bridge_token(self) -> str:
+        return self.bridge_admin_token.text().strip()
+
+    def _refresh_bridge_status(self) -> None:
+        self._run(
+            self.client.bridge_status,
+            on_success=self._bridge_status_ready,
+        )
+
+    def _bridge_status_ready(self, data: dict[str, Any]) -> None:
+        enabled = bool(data.get("enabled"))
+        ready = bool(data.get("ready"))
+        self.bridge_status_label.setText(
+            f"Bridge: {'enabled' if enabled else 'disabled'} · "
+            f"{'ready' if ready else 'not ready'} · "
+            f"Loopback only: {'yes' if data.get('loopback_only') else 'no'} · "
+            f"Admin token configured: {'yes' if data.get('token_configured') else 'no'} · "
+            "Remote actions: disabled"
+        )
+
+    def _load_bridge_clients(self) -> None:
+        token = self._bridge_token()
+        if not token:
+            QMessageBox.information(self, "Administrator token required", "Enter the bridge administrator token first.")
+            return
+        self._run(
+            lambda: self.client.bridge_clients(token),
+            on_success=self._bridge_clients_ready,
+        )
+
+    def _bridge_clients_ready(self, data: dict[str, Any]) -> None:
+        clients = data.get("clients", [])
+        if not isinstance(clients, list):
+            self.bridge_clients_output.setPlainText("The bridge returned an invalid client list.")
+            return
+        self.bridge_clients_combo.clear()
+        lines = []
+        for item in clients:
+            if not isinstance(item, dict):
+                continue
+            client_id = str(item.get("client_id", ""))
+            name = str(item.get("name", "Unnamed client"))
+            status = str(item.get("status", "unknown"))
+            last_seen = str(item.get("last_seen_at") or "Never")
+            created = str(item.get("created_at") or "Unknown")
+            if client_id:
+                self.bridge_clients_combo.addItem(f"{name} · {status} · last seen {last_seen}", client_id)
+            lines.append(
+                f"{name}\nID: {client_id}\nStatus: {status}\nCreated: {created}\n"
+                f"Last seen: {last_seen}\n"
+            )
+        if not lines:
+            self.bridge_clients_combo.addItem("No registered clients")
+        self.bridge_clients_output.setPlainText("\n".join(lines) or "No clients have been registered.")
+        
+    def _register_bridge_client(self) -> None:
+        token = self._bridge_token()
+        name = self.bridge_client_name.text().strip()
+        if not token:
+            QMessageBox.information(self, "Administrator token required", "Enter the bridge administrator token first.")
+            return
+        if len(name) < 2 or len(name) > 64:
+            QMessageBox.warning(self, "Invalid client name", "Use a client name between 2 and 64 characters.")
+            return
+        answer = QMessageBox.question(
+            self, "Register integration client",
+            f"Register '{name}' with the fixed read-only bridge capabilities?",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._run(
+            lambda: self.client.register_bridge_client(token, name),
+            on_success=self._bridge_client_registered,
+        )
+
+    def _bridge_client_registered(self, data: dict[str, Any]) -> None:
+        secret = data.get("client_token")
+        if not isinstance(secret, str) or not secret:
+            QMessageBox.warning(self, "Registration response", "The client was registered, but no one-time token was returned.")
+        else:
+            dialog = QMessageBox(self)
+            dialog.setWindowTitle("Copy your one-time client token")
+            dialog.setIcon(QMessageBox.Icon.Information)
+            dialog.setText(
+                "This client token is shown only once. Store it securely in the client that will connect. "
+                "VYRON stores only its hash and cannot retrieve it later."
+            )
+            dialog.setInformativeText(secret)
+            dialog.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            copy_button = dialog.addButton("Copy token", QMessageBox.ButtonRole.ActionRole)
+            dialog.addButton(QMessageBox.StandardButton.Close)
+            dialog.exec()
+            if dialog.clickedButton() is copy_button:
+                QApplication.clipboard().setText(secret)
+        self.bridge_client_name.clear()
+        self._load_bridge_clients()
+
+    def _revoke_bridge_client(self) -> None:
+        token = self._bridge_token()
+        client_id = str(self.bridge_clients_combo.currentData() or "")
+        if not token:
+            QMessageBox.information(self, "Administrator token required", "Enter the bridge administrator token first.")
+            return
+        if not client_id:
+            QMessageBox.information(self, "Select a client", "Load the client list and select an active client.")
+            return
+        answer = QMessageBox.question(
+            self, "Revoke integration client",
+            f"Revoke access for client {client_id}? Its client token will stop working immediately.",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._run(
+            lambda: self.client.revoke_bridge_client(token, client_id),
+            on_success=lambda data: self._bridge_client_revoked(data),
+        )
+
+    def _bridge_client_revoked(self, data: dict[str, Any]) -> None:
+        self.bridge_clients_output.appendPlainText(
+            f"\nRevoked client {data.get('client_id', '')}."
+        )
+        self._load_bridge_clients()
 
     def closeEvent(self, event: Any) -> None:
         for task in list(self.tasks):
