@@ -38,7 +38,7 @@ class Task(QThread):
     def run(self) -> None:
         try:
             self.succeeded.emit(self.action())
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - surface worker failures in the desktop UI
             self.failed.emit(str(exc))
 
 
