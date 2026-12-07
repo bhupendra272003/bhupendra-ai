@@ -14,7 +14,7 @@ def test_health_endpoint() -> None:
         response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
-    assert response.json()["version"] == "0.4.0"
+    assert response.json()["version"] == "0.5.0"
 
 
 def test_provider_status_reports_cloud_off_by_default() -> None:
@@ -205,3 +205,72 @@ def test_tool_rejects_disallowed_file_types_and_unknown_names(tmp_path: Path) ->
         raise AssertionError("Unknown tools must be rejected")
     except ToolExecutionError as exc:
         assert "Unknown" in str(exc)
+
+
+
+def _sample_plan() -> dict:
+    return {
+        "title": "Prepare a project brief",
+        "objective": "Create a concise and evidence-based project brief.",
+        "steps": [
+            {"id": "research", "title": "Collect evidence", "description": "Gather relevant facts.",
+             "agent": "research", "depends_on": []},
+            {"id": "draft", "title": "Write the brief", "description": "Draft the project brief.",
+             "agent": "writing", "depends_on": ["research"]},
+        ],
+    }
+
+
+def test_agent_plan_rejects_cycles_and_unknown_roles() -> None:
+    with TestClient(app) as client:
+        cycle = _sample_plan()
+        cycle["steps"][0]["depends_on"] = ["draft"]
+        assert client.post("/api/v1/agents/plan", json=cycle).status_code == 422
+        unknown = _sample_plan()
+        unknown["steps"][0]["agent"] = "shell"
+        assert client.post("/api/v1/agents/plan", json=unknown).status_code == 422
+
+
+def test_supervised_workflow_requires_approval_and_tracks_dependencies(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+    with TestClient(app) as client:
+        plan = client.post("/api/v1/agents/plan", json=_sample_plan())
+        assert plan.status_code == 200
+        created = client.post("/api/v1/agents/workflows", json=_sample_plan())
+        assert created.status_code == 200
+        workflow_id = created.json()["workflow_id"]
+        denied = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/research/complete",
+            json={"result": "Evidence collected."},
+        )
+        assert denied.status_code == 409
+        not_approved = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/approve", json={"approved": False}
+        )
+        assert not_approved.status_code == 403
+        approved = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/approve", json={"approved": True}
+        )
+        assert approved.status_code == 200
+        blocked = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/draft/complete",
+            json={"result": "Draft ready."},
+        )
+        assert blocked.status_code == 409
+        first = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/research/complete",
+            json={"result": "Evidence collected."},
+        )
+        assert first.status_code == 200
+        second = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/draft/complete",
+            json={"result": "Draft ready."},
+        )
+        assert second.status_code == 200
+        assert second.json()["workflow_status"] == "completed"
+        fetched = client.get(f"/api/v1/agents/workflows/{workflow_id}")
+        assert fetched.status_code == 200
+        assert fetched.json()["workflow"]["status"] == "completed"
+        assert len(fetched.json()["steps"]) == 2

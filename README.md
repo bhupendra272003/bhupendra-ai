@@ -4,7 +4,7 @@
 
 VYRON AI is an independent project and is not part of the VyronOS source tree. Future VyronOS integration will use a versioned local API/bridge.
 
-> Status: Permissioned local tool-execution foundation. Ollama is the local default. OpenAI cloud requests require local configuration and explicit per-request consent. Conversation history is retrieved for Ollama only and is never automatically attached to cloud requests.
+> Status: Supervised workflow foundation with permissioned local tools. Ollama is the local default. OpenAI cloud requests require local configuration and explicit per-request consent. Conversation history is retrieved for Ollama only and is never automatically attached to cloud requests.
 
 ## Current capabilities
 
@@ -13,6 +13,8 @@ VYRON AI is an independent project and is not part of the VyronOS source tree. F
 - Optional OpenAI Responses API adapter with explicit per-request consent
 - SQLite persistence with an FTS5 full-text search index
 - Conversation-scoped memory search and history retrieval
+- Supervised workflows with validated plans, specialist-role assignment, dependency tracking, and explicit workflow approval
+- Manual step-result capture; no autonomous agent execution or implicit tool permissions
 - Permissioned tool catalog with explicit approval on every execution
 - Workspace-scoped file listing, UTF-8 text reading, and safe new-file creation
 - SQLite audit trail for approved, rejected, and denied tool attempts
@@ -55,6 +57,17 @@ Open `http://127.0.0.1:8765/health`, `/api/v1/providers`, or `/docs`.
 - `GET /api/v1/conversations/{conversation_id}/messages?limit=50` — recent messages.
 - `GET /api/v1/memory/search?q=logistics&conversation_id=default&limit=20` — full-text search.
 
+## Supervised agent workflows
+
+- `GET /api/v1/agents/roles` — inspect the available specialist roles.
+- `POST /api/v1/agents/plan` — validate a plan (1–10 steps, known roles, unique IDs, and an acyclic dependency graph).
+- `POST /api/v1/agents/workflows` — persist a workflow in `awaiting_approval` state.
+- `POST /api/v1/agents/workflows/{workflow_id}/approve` — explicitly approve the workflow.
+- `POST /api/v1/agents/workflows/{workflow_id}/steps/{step_id}/complete` — record a manually supervised step result after its prerequisites are complete.
+- `GET /api/v1/agents/workflows/{workflow_id}` — inspect workflow and step state.
+
+This milestone provides deterministic orchestration and supervised handoffs, not autonomous specialist execution. A role is an assignment label; it does not grant tools, shell access, network access, or cloud access. Step results are recorded explicitly by the caller. Tool permissions remain separate and require approval on every tool call.
+
 ## Permissioned tools
 
 - `GET /api/v1/tools` — inspect the allowlisted catalog.
@@ -82,7 +95,7 @@ Cloud requests require per-request consent, cloud enabled in local configuration
 2. Dual-provider routing and explicit cloud consent — complete
 3. Local memory and retrieval — foundation complete
 4. Permissioned tool execution — foundation complete
-5. Supervised multi-agent workflows
+5. Supervised agent workflows — foundation complete (manual handoffs)
 6. Voice engine
 7. Desktop interface
 8. Vision and computer interaction

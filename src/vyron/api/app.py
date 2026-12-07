@@ -1,5 +1,7 @@
+import json
 import re
 import sqlite3
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
@@ -8,6 +10,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from vyron.agents.models import StepResult, WorkflowApproval, WorkflowPlan
 from vyron.config.settings import get_settings
 from vyron.providers.ollama import OllamaProvider
 from vyron.providers.openai_responses import OpenAIResponsesProvider
@@ -48,6 +51,18 @@ def init_database(db_path: Path) -> None:
         connection.execute("""INSERT INTO messages_fts(rowid, content, conversation_id, role)
             SELECT m.id, m.content, m.conversation_id, m.role FROM messages m
             WHERE NOT EXISTS (SELECT 1 FROM messages_fts f WHERE f.rowid=m.id)""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS workflows (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, objective TEXT NOT NULL,
+            status TEXT NOT NULL, plan_json TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS workflow_steps (
+            workflow_id TEXT NOT NULL, step_id TEXT NOT NULL, agent TEXT NOT NULL,
+            status TEXT NOT NULL, result TEXT,
+            PRIMARY KEY(workflow_id, step_id),
+            FOREIGN KEY(workflow_id) REFERENCES workflows(id)
+        )""")
         connection.execute("""CREATE TABLE IF NOT EXISTS tool_audit (
             id INTEGER PRIMARY KEY AUTOINCREMENT, tool_name TEXT NOT NULL, path TEXT,
             status TEXT NOT NULL, detail TEXT NOT NULL,
@@ -107,7 +122,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title=settings.app_name, version="0.4.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.5.0", lifespan=lifespan)
 
 
 class ChatRequest(BaseModel):
@@ -130,7 +145,7 @@ class ToolExecutionRequest(BaseModel):
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "vyron-ai", "version": "0.4.0"}
+    return {"status": "ok", "service": "vyron-ai", "version": "0.5.0"}
 
 
 @app.get("/api/v1/providers")
@@ -188,6 +203,114 @@ async def tool_audit(limit: int = Query(default=50, ge=1, le=200)):
             "SELECT id, tool_name, path, status, detail, created_at "
             "FROM tool_audit ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
     return {"events": [dict(row) for row in rows]}
+
+
+
+@app.get("/api/v1/agents/roles")
+async def agent_roles() -> dict[str, object]:
+    return {"roles": [
+        {"id": "research", "description": "Gather and organize supplied or approved research."},
+        {"id": "analysis", "description": "Analyze information and derive evidence-based findings."},
+        {"id": "coding", "description": "Plan or review code changes; no command execution is exposed."},
+        {"id": "writing", "description": "Draft structured written deliverables."},
+        {"id": "review", "description": "Check outputs for completeness, consistency, and risks."},
+    ], "execution_mode": "supervised_manual_handoffs"}
+
+
+@app.post("/api/v1/agents/plan")
+async def validate_agent_plan(plan: WorkflowPlan) -> dict[str, object]:
+    return {"valid": True, "approval_required": True, "plan": plan.model_dump()}
+
+
+@app.post("/api/v1/agents/workflows")
+async def create_agent_workflow(plan: WorkflowPlan) -> dict[str, object]:
+    workflow_id = str(uuid.uuid4())
+    db_path = settings.data_dir / "vyron.db"
+    with sqlite3.connect(db_path) as connection:
+        connection.execute(
+            "INSERT INTO workflows (id, title, objective, status, plan_json) VALUES (?, ?, ?, ?, ?)",
+            (workflow_id, plan.title, plan.objective, "awaiting_approval",
+             json.dumps(plan.model_dump())),
+        )
+        connection.executemany(
+            "INSERT INTO workflow_steps (workflow_id, step_id, agent, status) VALUES (?, ?, ?, ?)",
+            [(workflow_id, step.id, step.agent, "pending") for step in plan.steps],
+        )
+    return {"workflow_id": workflow_id, "status": "awaiting_approval",
+            "approval_required": True, "plan": plan.model_dump()}
+
+
+@app.get("/api/v1/agents/workflows/{workflow_id}")
+async def get_agent_workflow(workflow_id: str) -> dict[str, object]:
+    db_path = settings.data_dir / "vyron.db"
+    with sqlite3.connect(db_path) as connection:
+        connection.row_factory = sqlite3.Row
+        workflow = connection.execute(
+            "SELECT * FROM workflows WHERE id=?", (workflow_id,)).fetchone()
+        if workflow is None:
+            raise HTTPException(status_code=404, detail="Workflow not found.")
+        steps = connection.execute(
+            "SELECT step_id, agent, status, result FROM workflow_steps "
+            "WHERE workflow_id=? ORDER BY rowid", (workflow_id,)).fetchall()
+    return {"workflow": dict(workflow), "steps": [dict(step) for step in steps]}
+
+
+@app.post("/api/v1/agents/workflows/{workflow_id}/approve")
+async def approve_agent_workflow(workflow_id: str,
+                                 request: WorkflowApproval) -> dict[str, object]:
+    if not request.approved:
+        raise HTTPException(status_code=403, detail="Explicit workflow approval is required.")
+    db_path = settings.data_dir / "vyron.db"
+    with sqlite3.connect(db_path) as connection:
+        row = connection.execute(
+            "SELECT status FROM workflows WHERE id=?", (workflow_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Workflow not found.")
+        if row[0] != "awaiting_approval":
+            raise HTTPException(status_code=409, detail="Workflow is not awaiting approval.")
+        connection.execute(
+            "UPDATE workflows SET status='approved', updated_at=CURRENT_TIMESTAMP WHERE id=?",
+            (workflow_id,))
+    return {"workflow_id": workflow_id, "status": "approved",
+            "message": "Workflow approved. Specialist handoffs remain manually supervised."}
+
+
+@app.post("/api/v1/agents/workflows/{workflow_id}/steps/{step_id}/complete")
+async def complete_agent_step(workflow_id: str, step_id: str,
+                              request: StepResult) -> dict[str, object]:
+    db_path = settings.data_dir / "vyron.db"
+    with sqlite3.connect(db_path) as connection:
+        connection.row_factory = sqlite3.Row
+        workflow = connection.execute(
+            "SELECT status, plan_json FROM workflows WHERE id=?", (workflow_id,)).fetchone()
+        if workflow is None:
+            raise HTTPException(status_code=404, detail="Workflow not found.")
+        if workflow["status"] not in {"approved", "running"}:
+            raise HTTPException(status_code=409, detail="Approve the workflow before recording step results.")
+        plan = json.loads(workflow["plan_json"])
+        step = next((item for item in plan["steps"] if item["id"] == step_id), None)
+        if step is None:
+            raise HTTPException(status_code=404, detail="Workflow step not found.")
+        completed = {row[0] for row in connection.execute(
+            "SELECT step_id FROM workflow_steps WHERE workflow_id=? AND status='completed'",
+            (workflow_id,)).fetchall()}
+        if not set(step["depends_on"]).issubset(completed):
+            raise HTTPException(status_code=409, detail="Complete prerequisite steps first.")
+        cursor = connection.execute(
+            "UPDATE workflow_steps SET status='completed', result=? "
+            "WHERE workflow_id=? AND step_id=? AND status='pending'",
+            (request.result, workflow_id, step_id))
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=409, detail="Step is already completed or unavailable.")
+        remaining = connection.execute(
+            "SELECT COUNT(*) FROM workflow_steps WHERE workflow_id=? AND status!='completed'",
+            (workflow_id,)).fetchone()[0]
+        new_status = "completed" if remaining == 0 else "running"
+        connection.execute(
+            "UPDATE workflows SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+            (new_status, workflow_id))
+    return {"workflow_id": workflow_id, "step_id": step_id,
+            "step_status": "completed", "workflow_status": new_status}
 
 
 @app.post("/api/v1/chat", response_model=ChatResponse)
