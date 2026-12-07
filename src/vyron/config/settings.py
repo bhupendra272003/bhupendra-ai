@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     default_provider: str = "ollama"
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "llama3.2:3b"
+    ollama_vision_model: str = "llava:7b"
     cloud_enabled: bool = False
     openai_api_key: str | None = None
     cloud_model: str = "gpt-6.2-astra"
