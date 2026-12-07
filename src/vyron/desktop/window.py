@@ -398,7 +398,7 @@ class MainWindow(QMainWindow):
         try:
             from vyron.desktop.vision import parse_ui_targets
             targets = parse_ui_targets(analysis, capture.width, capture.height)
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             self.computer_targets.clear()
             self.computer_targets.addItem("No parsed targets — review raw response")
             self.computer_targets.setEnabled(False)
