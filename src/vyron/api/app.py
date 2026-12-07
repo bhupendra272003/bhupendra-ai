@@ -2,8 +2,8 @@ import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
 import httpx
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from vyron.config.settings import get_settings
