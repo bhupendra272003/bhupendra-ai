@@ -180,7 +180,7 @@ private fun VyronMobileShell(
             },
             wakeWordMode = wakeWordMode,
             onWakeWord = {
-                voiceStatus = "Hey VYRON detected. Say your command now."
+                voiceStatus = "Hey B-One detected. Say your command now."
                 val previousSession = voiceSession
                 voiceSession = null
                 isWakeWordListening = false
@@ -312,9 +312,9 @@ private fun VyronMobileShell(
                         contentScale = ContentScale.Fit
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("VYRON AI", color = Color(0xFFF4F7FF), fontSize = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Text("A BCR GROUP PRODUCT", color = Color(0xFFD9B875), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                        Text("PRIVATE • OFFLINE-FIRST AI ASSISTANT", color = Color(0xFF8EA2C9), fontSize = 9.sp, letterSpacing = 1.sp)
+                        Text("BHUPENDRA'S AI", color = Color(0xFFF4F7FF), fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
+                        Text("B-ONE PERSONAL ASSISTANT", color = Color(0xFFD9B875), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                        Text("PRIVATE • OFFLINE-FIRST AI", color = Color(0xFF8EA2C9), fontSize = 9.sp, letterSpacing = 1.sp)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -351,7 +351,7 @@ private fun VyronMobileShell(
                         } else {
                             requestVoiceCapture(true)
                         }
-                    }) { Text(if (isWakeWordListening) "Stop Hey VYRON" else "Hey VYRON • app open") }
+                    }) { Text(if (isWakeWordListening) "Stop B-One" else "Hey B-One • app open") }
                 }
                 Text(voiceStatus, color = Color(0xFF91A0BA), fontSize = 10.sp)
                 TextButton(onClick = {
@@ -468,7 +468,7 @@ private fun VyronMobileShell(
             if (messages.isEmpty()) {
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF18243A))) {
                     Text(
-                        "Welcome to VYRON AI. Start a conversation; your messages will be encrypted and saved on this device.",
+                        "Welcome to Bhupendra's AI. Start a conversation; your messages will be encrypted and saved on this device.",
                         modifier = Modifier.padding(14.dp),
                         color = Color(0xFFD4DDF0),
                         fontSize = 13.sp
@@ -548,7 +548,7 @@ private fun VyronMobileShell(
                 ) { Text(if (isHistoryLoading) "Loading…" else if (isGenerating) "Working…" else "Send") }
             }
             Text(
-                "VYRON AI  •  A BCR GROUP PRODUCT  •  EARLY BUILD",
+                "BHUPENDRA'S AI  •  A BCR GROUP PRODUCT  •  EARLY BUILD",
                 modifier = Modifier.align(Alignment.CenterHorizontally),
                 color = Color(0xFF657493), fontSize = 10.sp, letterSpacing = 1.sp
             )
