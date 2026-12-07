@@ -134,7 +134,7 @@ fun ModelManagerScreen(
             }
         }
         Button(enabled = !busy, onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Choose model file") }
-        OutlinedButton(enabled = !busy, onClick = { manifestPicker.launch(arrayOf("text/*", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(enabled = !busy, onClick = { manifestPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
             Text(if (manifestName == null) "Choose runtime manifest (.properties)" else "Manifest: ${manifestName}")
         }
         if (manifestText != null) {
