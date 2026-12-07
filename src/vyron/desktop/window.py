@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -54,6 +55,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.tabs)
         self.statusBar().showMessage("Connecting to local VYRON API…")
         self._build_chat_tab()
+        self._build_vision_tab()
         self._build_workflow_tab()
         self._build_memory_tab()
         self._build_tools_tab()
@@ -214,6 +216,76 @@ class MainWindow(QMainWindow):
         from vyron.voice import speak_text
 
         self._run(lambda: speak_text(reply))
+
+    def _build_vision_tab(self) -> None:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(QLabel(
+            "Analyse a selected PNG, JPEG, or WebP image with your local Ollama vision model. "
+            "Images are sent only to the configured local Ollama server and are not saved by VYRON."
+        ))
+        self.vision_path = QLineEdit()
+        self.vision_path.setReadOnly(True)
+        choose = QPushButton("Choose image")
+        choose.clicked.connect(self._choose_vision_image)
+        row = QHBoxLayout()
+        row.addWidget(self.vision_path, 1)
+        row.addWidget(choose)
+        layout.addLayout(row)
+        self.vision_prompt = QPlainTextEdit()
+        self.vision_prompt.setPlaceholderText("What should VYRON inspect in this image?")
+        self.vision_prompt.setPlainText("Describe the image. Identify visible objects and text, and clearly state uncertainty.")
+        self.vision_prompt.setMaximumHeight(100)
+        layout.addWidget(self.vision_prompt)
+        analyze = QPushButton("Analyse locally")
+        analyze.clicked.connect(self._analyze_vision_image)
+        layout.addWidget(analyze)
+        self.vision_output = QPlainTextEdit()
+        self.vision_output.setReadOnly(True)
+        self.vision_output.setPlaceholderText("Image analysis will appear here…")
+        layout.addWidget(self.vision_output, 1)
+        self.tabs.addTab(page, "Vision")
+
+    def _choose_vision_image(self) -> None:
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Choose image", str(Path.home()),
+            "Images (*.png *.jpg *.jpeg *.webp)"
+        )
+        if filename:
+            self.vision_path.setText(filename)
+
+    def _analyze_vision_image(self) -> None:
+        filename = self.vision_path.text().strip()
+        if not filename:
+            QMessageBox.information(self, "Choose an image", "Select an image file first.")
+            return
+        path = Path(filename)
+        mime_types = {".png": "image/png", ".jpg": "image/jpeg",
+                      ".jpeg": "image/jpeg", ".webp": "image/webp"}
+        mime_type = mime_types.get(path.suffix.lower())
+        if mime_type is None:
+            QMessageBox.warning(self, "Unsupported image", "Choose a PNG, JPEG, or WebP image.")
+            return
+        try:
+            image_bytes = path.read_bytes()
+        except OSError as exc:
+            QMessageBox.warning(self, "Cannot read image", str(exc))
+            return
+        if not image_bytes or len(image_bytes) > 5 * 1024 * 1024:
+            QMessageBox.warning(self, "Image size", "Choose an image between 1 byte and 5 MiB.")
+            return
+        payload = {
+            "prompt": self.vision_prompt.toPlainText().strip() or "Describe this image accurately.",
+            "image_base64": base64.b64encode(image_bytes).decode("ascii"),
+            "mime_type": mime_type,
+        }
+        self.vision_output.setPlainText("Analysing with the local Ollama vision model…")
+        self._run(
+            self.client.post, "/api/v1/vision/analyze", payload,
+            on_success=lambda data: self.vision_output.setPlainText(
+                f"Model: {data.get('model', 'local')}\\n\\n{data.get('analysis', '')}"
+            ),
+        )
 
     def _build_workflow_tab(self) -> None:
         page = QWidget()
