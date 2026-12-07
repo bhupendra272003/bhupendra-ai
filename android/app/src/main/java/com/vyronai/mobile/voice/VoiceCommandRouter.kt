@@ -2,7 +2,6 @@ package com.vyronai.mobile.voice
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
@@ -116,11 +115,12 @@ object VoiceCommandRouter {
         } catch (_: Exception) {
             emptyList()
         }
+        val uniqueActivities = activities.distinctBy { it.activityInfo.packageName }
         val requested = normalizeAppName(requestedName)
-        val exact = activities.filter {
+        val exact = uniqueActivities.filter {
             normalizeAppName(it.loadLabel(context.packageManager).toString()) == requested
         }
-        val candidates = if (exact.isNotEmpty()) exact else activities.filter {
+        val candidates = if (exact.isNotEmpty()) exact else uniqueActivities.filter {
             normalizeAppName(it.loadLabel(context.packageManager).toString()).startsWith(requested)
         }
         if (candidates.isEmpty()) return "I couldn't find an installed app named $requestedName."
