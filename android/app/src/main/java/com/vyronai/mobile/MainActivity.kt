@@ -24,11 +24,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,12 +47,12 @@ private data class ChatMessage(val text: String, val fromUser: Boolean)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { VyronMobileShell() } }
+        setContent { MaterialTheme { var showModels by remember { mutableStateOf(false) }; if (showModels) ModelManagerScreen(applicationContext) { showModels = false } else VyronMobileShell(onOpenModels = { showModels = true }) } }
     }
 }
 
 @Composable
-private fun VyronMobileShell(provider: InferenceProvider = UnavailableInferenceProvider()) {
+private fun VyronMobileShell(onOpenModels: () -> Unit, provider: InferenceProvider = UnavailableInferenceProvider()) {
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
@@ -73,6 +73,7 @@ private fun VyronMobileShell(provider: InferenceProvider = UnavailableInferenceP
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("VYRON AI", color = Color(0xFFF4F7FF), fontSize = 27.sp, fontWeight = FontWeight.Bold)
                 Text("PERSONAL LOCAL ASSISTANT", color = Color(0xFF8EA2C9), fontSize = 11.sp, letterSpacing = 1.5.sp)
+                Button(onClick = onOpenModels, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Manage models") }
             }
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17233B)), shape = RoundedCornerShape(16.dp)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
