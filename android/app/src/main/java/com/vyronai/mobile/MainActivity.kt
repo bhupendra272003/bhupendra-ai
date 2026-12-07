@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vyronai.mobile.inference.InferenceProvider
+import com.vyronai.mobile.inference.InferenceResult
+import com.vyronai.mobile.inference.UnavailableInferenceProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
 
@@ -46,7 +52,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun VyronMobileShell() {
+private fun VyronMobileShell(provider: InferenceProvider = UnavailableInferenceProvider()) {
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
@@ -56,6 +62,8 @@ private fun VyronMobileShell() {
         )
     }
     var draft by remember { mutableStateOf("") }
+    var isGenerating by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0B1020)) {
         Column(
@@ -97,21 +105,35 @@ private fun VyronMobileShell() {
                     }
                 )
                 Button(
+                    enabled = draft.isNotBlank() && !isGenerating,
                     onClick = {
-                        val content = draft.trim()
-                        if (content.isNotEmpty()) {
-                            messages.add(ChatMessage(content, fromUser = true))
-                            messages.add(
-                                ChatMessage(
-                                    "Your message is displayed locally. An on-device model is not connected in this build.",
-                                    fromUser = false
-                                )
-                            )
+                        val prompt = draft.trim()
+                        if (prompt.isNotEmpty()) {
+                            messages.add(ChatMessage(prompt, fromUser = true))
                             draft = ""
+                            isGenerating = true
+                            scope.launch {
+                                val result = try {
+                                    provider.generateReply(prompt)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    InferenceResult.InsufficientResources
+                                }
+                                val reply = when (result) {
+                                    is InferenceResult.Success -> result.text
+                                    InferenceResult.ModelNotReady ->
+                                        "The on-device model is not installed yet. Your message stayed on this device."
+                                    InferenceResult.InsufficientResources ->
+                                        "The on-device assistant is currently unavailable because device resources are insufficient."
+                                }
+                                messages.add(ChatMessage(reply, fromUser = false))
+                                isGenerating = false
+                            }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2D7D70))
-                ) { Text("Send") }
+                ) { Text(if (isGenerating) "Working…" else "Send") }
             }
             Spacer(Modifier.height(2.dp))
             Text(
