@@ -442,6 +442,10 @@ class MainWindow(QMainWindow):
             return
         self._computer_capture = capture
         self._computer_capture_at = time.monotonic()
+        self.computer_targets.clear()
+        self.computer_targets.addItem("No visual targets yet")
+        self.computer_targets.setEnabled(False)
+        self.computer_vision_output.clear()
         pixmap = QPixmap()
         if not pixmap.loadFromData(capture.png_bytes, "PNG"):
             self._computer_capture = None
@@ -539,6 +543,7 @@ class MainWindow(QMainWindow):
     def _computer_emergency_stop(self) -> None:
         self._computer_timer.stop()
         self._computer_pending = None
+        self.computer_analyze_button.setEnabled(True)
         self.computer_arm.setChecked(False)
         self._computer_capture = None
         self._computer_capture_at = None
