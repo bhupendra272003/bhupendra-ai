@@ -167,7 +167,7 @@ fun ModelManagerScreen(
             },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Get official SmolLM2 360M model • 374 MB") }
-        Text("Text-chat starter model • Apache-2.0 • download is opened in your browser; VYRON never downloads models automatically.", color = Color(0xFF91A0BA), style = MaterialTheme.typography.bodySmall)
+        Text("Text-chat starter model • Apache-2.0 • download is opened in your browser; Bhupendra's AI never downloads models automatically.", color = Color(0xFF91A0BA), style = MaterialTheme.typography.bodySmall)
         Button(enabled = !busy, onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Choose model file") }
         OutlinedButton(enabled = !busy, onClick = { manifestPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
             Text(if (manifestName == null) "Choose runtime manifest (.properties)" else "Manifest: ${manifestName}")
@@ -224,7 +224,7 @@ fun ModelManagerScreen(
                                     when (val result = activationService.activate(model, chosenManifest)) {
                                         is ModelRuntimeActivationResult.Rejected -> status = "Activation blocked: ${result.reason}"
                                         is ModelRuntimeActivationResult.Activated -> {
-                                            status = "Preflight passed. Provider connected to VYRON AI. Native model initialization runs on-device; the first message retries if initialization failed."
+                                            status = "Preflight passed. Provider connected to Bhupendra's AI. Native model initialization runs on-device; the first message retries if initialization failed."
                                             onProviderActivated(result.provider)
                                         }
                                     }
