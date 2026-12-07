@@ -322,7 +322,7 @@ class MainWindow(QMainWindow):
         self.computer_click_button.clicked.connect(self._request_computer_click)
         layout.addWidget(self.computer_click_button)
         self.computer_text = QLineEdit()
-        self.computer_text.setPlaceholderText("Text to type (maximum 500 characters)")
+        self.computer_text.setPlaceholderText("Text to type (maximum 200 printable ASCII characters)")
         layout.addWidget(self.computer_text)
         self.computer_type_button = QPushButton("Review and type into focused control")
         self.computer_type_button.clicked.connect(self._request_computer_typing)
