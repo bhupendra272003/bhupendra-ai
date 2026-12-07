@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     cloud_enabled: bool = False
     openai_api_key: str | None = None
     cloud_model: str = "gpt-6.2-astra"
+    bridge_enabled: bool = False
+    bridge_token: str | None = None
 
     model_config = SettingsConfigDict(env_prefix="VYRON_", env_file=".env", extra="ignore")
 
