@@ -12,6 +12,7 @@ data class EncryptedConversationPayload(val nonce: ByteArray, val ciphertext: By
 
 interface ConversationKeyProvider {
     fun getOrCreateKey(): SecretKey
+    fun getExistingKey(): SecretKey?
     fun deleteKey()
 }
 
@@ -35,6 +36,11 @@ class AndroidKeystoreConversationKeyProvider(
                 .build()
         )
         return generator.generateKey()
+    }
+
+    override fun getExistingKey(): SecretKey? {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        return keyStore.getKey(alias, null) as? SecretKey
     }
 
     override fun deleteKey() {
@@ -64,7 +70,7 @@ class AesGcmConversationCipher(
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(
             Cipher.DECRYPT_MODE,
-            keyProvider.getOrCreateKey(),
+            keyProvider.getExistingKey() ?: throw IllegalStateException("Local conversation encryption key is unavailable"),
             GCMParameterSpec(GCM_TAG_BITS, nonce)
         )
         cipher.updateAAD(authenticatedData)
