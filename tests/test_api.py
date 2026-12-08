@@ -68,18 +68,20 @@ def test_diagnostics_reports_missing_local_model_and_storage(tmp_path: Path, mon
     assert payload["storage"]["workspace"]["exists"] is True
 
 
-def test_provider_status_reports_cloud_off_by_default() -> None:
-    original = app_module.settings.cloud_enabled
-    app_module.settings.cloud_enabled = False
-    try:
-        with TestClient(app) as client:
-            response = client.get("/api/v1/providers")
-        assert response.status_code == 200
-        assert response.json()["local"]["available"] is True
-        assert response.json()["cloud"]["enabled"] is False
-        assert response.json()["cloud"]["requires_per_request_consent"] is True
-    finally:
-        app_module.settings.cloud_enabled = original
+def test_provider_status_reports_actual_local_and_cloud_availability(monkeypatch) -> None:
+    monkeypatch.setattr(app_module.settings, "cloud_enabled", False)
+    monkeypatch.setattr(app_module, "inspect_ollama", lambda *args, **kwargs: {"ok": False})
+    with TestClient(app) as client:
+        unavailable = client.get("/api/v1/providers")
+    assert unavailable.status_code == 200
+    assert unavailable.json()["local"]["available"] is False
+    assert unavailable.json()["cloud"]["enabled"] is False
+    assert unavailable.json()["cloud"]["requires_per_request_consent"] is True
+
+    monkeypatch.setattr(app_module, "inspect_ollama", lambda *args, **kwargs: {"ok": True})
+    with TestClient(app) as client:
+        available = client.get("/api/v1/providers")
+    assert available.json()["local"]["available"] is True
 
 
 def test_cloud_request_without_consent_is_rejected_before_sending(tmp_path: Path, monkeypatch) -> None:
