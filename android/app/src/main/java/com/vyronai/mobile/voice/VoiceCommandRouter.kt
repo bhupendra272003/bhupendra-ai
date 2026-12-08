@@ -16,6 +16,7 @@ sealed class VoiceCommand {
     object OpenBluetoothSettings : VoiceCommand()
     object OpenCamera : VoiceCommand()
     object CheckBatteryStatus : VoiceCommand()
+    object CheckStorageStatus : VoiceCommand()
     object OpenInstagramReels : VoiceCommand()
     data class DraftWhatsAppMessage(val phoneNumber: String, val message: String) : VoiceCommand()
     data class SearchYouTube(val query: String) : VoiceCommand()
@@ -106,6 +107,9 @@ object VoiceCommandRouter {
             "battery status", "check battery", "check my battery", "what is my battery level",
             "what is my battery percentage", "how much battery is left", "how much battery do i have" ->
                 VoiceCommand.CheckBatteryStatus
+            "storage status", "check storage", "check my storage", "how much storage is left",
+            "how much free storage do i have", "check phone storage", "check internal storage" ->
+                VoiceCommand.CheckStorageStatus
             "open instagram reels", "open instagram and go to reels",
             "launch instagram reels", "start instagram reels" -> VoiceCommand.OpenInstagramReels
             // This opens LinkedIn only; the user remains in control of job search and applications.
@@ -162,6 +166,7 @@ object VoiceCommandRouter {
         if (command is VoiceCommand.FindOnMap) return findOnMap(context, command.place)
         if (command is VoiceCommand.AdjustMediaVolume) return adjustMediaVolume(context, command.action)
         if (command == VoiceCommand.CheckBatteryStatus) return checkBatteryStatus(context)
+        if (command == VoiceCommand.CheckStorageStatus) return checkStorageStatus(context)
         if (command is VoiceCommand.OpenApp) return openInstalledApp(context, command.appName)
 
         val intent = when (command) {
@@ -170,6 +175,7 @@ object VoiceCommandRouter {
             VoiceCommand.OpenBluetoothSettings -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
             VoiceCommand.OpenCamera -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
             VoiceCommand.CheckBatteryStatus -> return checkBatteryStatus(context)
+            VoiceCommand.CheckStorageStatus -> return checkStorageStatus(context)
             is VoiceCommand.DialNumber -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + command.number))
             is VoiceCommand.SetTimer -> Intent(AlarmClock.ACTION_SET_TIMER).apply {
                 putExtra(AlarmClock.EXTRA_LENGTH, command.seconds)
@@ -193,6 +199,7 @@ object VoiceCommandRouter {
                 VoiceCommand.OpenBluetoothSettings -> "Opening Bluetooth settings. You can confirm the change there."
                 VoiceCommand.OpenCamera -> "Opening camera."
                 VoiceCommand.CheckBatteryStatus -> "Checking battery status."
+                VoiceCommand.CheckStorageStatus -> "Checking internal storage."
                 is VoiceCommand.DialNumber -> "Opening the dialler. Review the number before placing the call."
                 is VoiceCommand.SetTimer -> "Opening the clock app to set your timer."
                 VoiceCommand.OpenInstagramReels -> "Opening Instagram Reels."
@@ -210,6 +217,26 @@ object VoiceCommandRouter {
 
 
 
+
+
+    private fun checkStorageStatus(context: Context): String {
+        return try {
+            val stats = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+            val availableBytes = stats.availableBytes
+            val totalBytes = stats.totalBytes
+            if (availableBytes < 0L || totalBytes <= 0L || availableBytes > totalBytes) {
+                return "I couldn't read internal storage details on this phone."
+            }
+            fun formatSize(bytes: Long): String {
+                val gib = bytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+                return if (gib >= 1.0) String.format(java.util.Locale.US, "%.1f GB", gib)
+                    else String.format(java.util.Locale.US, "%.0f MB", bytes.toDouble() / (1024.0 * 1024.0))
+            }
+            "Your phone has ${formatSize(availableBytes)} of internal storage available, out of ${formatSize(totalBytes)} total."
+        } catch (_: Exception) {
+            "I couldn't read internal storage details on this phone."
+        }
+    }
 
     private fun checkBatteryStatus(context: Context): String {
         return try {
