@@ -135,6 +135,17 @@ class VoiceCommandRouterTest {
         assertNull(VoiceCommandRouter.parse("send WhatsApp message to +91 123 saying hello"))
     }
 
+    @Test fun parsesAlarmRequestsWithTwelveAndTwentyFourHourTimes() {
+        assertEquals(VoiceCommand.SetAlarm(6, 30), VoiceCommandRouter.parse("set alarm for 6:30 am"))
+        assertEquals(VoiceCommand.SetAlarm(18, 5), VoiceCommandRouter.parse("wake me up at 6:05 pm"))
+        assertEquals(VoiceCommand.SetAlarm(6, 30), VoiceCommandRouter.parse("please set an alarm for 6:30"))
+        assertEquals(VoiceCommand.SetAlarm(0, 0), VoiceCommandRouter.parse("set alarm for 12 am"))
+        assertEquals(VoiceCommand.SetAlarm(12, 0), VoiceCommandRouter.parse("set alarm for 12 pm"))
+        assertNull(VoiceCommandRouter.parse("set alarm for 13 pm"))
+        assertNull(VoiceCommandRouter.parse("set alarm for 6:75 am"))
+        assertNull(VoiceCommandRouter.parse("set alarm for tomorrow"))
+    }
+
     @Test fun parsesTimersWithUnitConversionAndBounds() {
         assertEquals(VoiceCommand.SetTimer(300), VoiceCommandRouter.parse("set timer for 5 minutes"))
         assertEquals(VoiceCommand.SetTimer(90), VoiceCommandRouter.parse("timer for 90 seconds"))
