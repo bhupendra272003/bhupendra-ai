@@ -73,8 +73,10 @@ class ModelAssetCatalog(private val modelsDirectory: File) {
 
     private fun readMetadata(directory: File): ModelAssetMetadata? {
         return try {
-            val metadataFile = File(directory, "metadata.properties")
-            val modelFile = File(directory, "model.bin")
+            val canonicalDirectory = directory.canonicalFile
+            val metadataFile = File(canonicalDirectory, "metadata.properties").canonicalFile
+            val modelFile = File(canonicalDirectory, "model.bin").canonicalFile
+            if (metadataFile.parentFile != canonicalDirectory || modelFile.parentFile != canonicalDirectory) return null
             if (!metadataFile.isFile || !modelFile.isFile) return null
             val properties = Properties()
             metadataFile.inputStream().buffered().use { properties.load(it) }
