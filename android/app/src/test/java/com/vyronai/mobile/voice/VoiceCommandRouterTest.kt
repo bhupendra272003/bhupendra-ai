@@ -61,6 +61,26 @@ class VoiceCommandRouterTest {
         assertNull(VoiceCommandRouter.parse("search Google for " + "x".repeat(121)))
     }
 
+    @Test fun parsesMediaVolumeCommands() {
+        assertEquals(
+            VoiceCommand.AdjustMediaVolume(MediaVolumeAction.UP),
+            VoiceCommandRouter.parse("increase volume")
+        )
+        assertEquals(
+            VoiceCommand.AdjustMediaVolume(MediaVolumeAction.DOWN),
+            VoiceCommandRouter.parse("turn down media volume")
+        )
+        assertEquals(
+            VoiceCommand.AdjustMediaVolume(MediaVolumeAction.MUTE),
+            VoiceCommandRouter.parse("mute volume")
+        )
+        assertEquals(
+            VoiceCommand.AdjustMediaVolume(MediaVolumeAction.UNMUTE),
+            VoiceCommandRouter.parse("unmute media volume")
+        )
+        assertNull(VoiceCommandRouter.parse("increase phone brightness"))
+    }
+
     @Test fun parsesMapPlaceSearchAndPreservesDestination() {
         assertEquals(
             VoiceCommand.FindOnMap("City Palace, Udaipur"),
