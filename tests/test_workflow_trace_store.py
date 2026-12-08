@@ -45,3 +45,20 @@ def test_workflow_trace_rejects_unknown_event_type() -> None:
 def test_workflow_trace_rejects_oversized_detail() -> None:
     with pytest.raises(ValidationError):
         WorkflowEvent(workflow_id="workflow-1", event_type="created", detail="x" * 501)
+
+
+def test_workflow_trace_limit_returns_latest_events_in_chronological_order(tmp_path: Path) -> None:
+    store = SQLiteWorkflowTraceStore(tmp_path / "vyron.db")
+    events = [
+        WorkflowEvent(
+            workflow_id="workflow-2",
+            event_type=event_type,
+            detail=event_type,
+            occurred_at=datetime(2026, 1, day, tzinfo=UTC),
+        )
+        for day, event_type in enumerate(("created", "approved", "step_started"), start=1)
+    ]
+    for event in events:
+        store.append(event)
+
+    assert store.list_for_workflow("workflow-2", limit=2) == events[1:]
