@@ -299,7 +299,6 @@ object VoiceCommandRouter {
                 is VoiceCommand.DraftWhatsAppMessage -> "Opening WhatsApp with a draft. Review it and tap Send yourself."
                 is VoiceCommand.ShareText -> "Opening the Android share sheet. Choose an app and confirm sharing yourself."
                 is VoiceCommand.CreateCalendarEvent -> "Opening Calendar to review and save your event."
-                is VoiceCommand.ShareText -> "Opening the Android share sheet. Choose an app and confirm sharing yourself."
                 is VoiceCommand.SearchYouTube -> "Opening YouTube search results. Choose a video yourself."
                 is VoiceCommand.SearchWeb -> "Opening Google search results in your browser."
                 is VoiceCommand.FindOnMap -> "Showing the place on the map. Choose your route yourself."
