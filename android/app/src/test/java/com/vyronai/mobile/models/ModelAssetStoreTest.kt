@@ -99,4 +99,26 @@ class ModelAssetStoreTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun rejectsStorageRequirementOverflowInsteadOfWrappingNegative() = runTest {
+        val root = temporaryDirectory()
+        try {
+            val store = ModelAssetStore(
+                root,
+                maximumModelBytes = Long.MAX_VALUE,
+                minimumFreeBytes = Long.MAX_VALUE,
+            )
+            val result = store.import(
+                ByteArrayInputStream(byteArrayOf(1)),
+                "overflow.gguf",
+                declaredSizeBytes = 1L,
+            )
+            assertEquals(ModelImportResult.Rejected(RejectionReason.INSUFFICIENT_STORAGE), result)
+            assertTrue(root.listFiles().orEmpty().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }
