@@ -17,8 +17,15 @@ enum class ModelAssetVerification {
 class ModelAssetCatalog(private val modelsDirectory: File) {
     fun listInstalled(): List<ModelAssetMetadata> {
         if (!modelsDirectory.isDirectory) return emptyList()
+        val root = runCatching { modelsDirectory.canonicalFile }.getOrNull() ?: return emptyList()
         return modelsDirectory.listFiles().orEmpty().asSequence()
-            .filter { it.isDirectory && !it.name.startsWith(".") }
+            .filter { candidate ->
+                if (!candidate.isDirectory || candidate.name.startsWith(".")) return@filter false
+                runCatching {
+                    val canonical = candidate.canonicalFile
+                    canonical.parentFile == root && canonical != root
+                }.getOrDefault(false)
+            }
             .mapNotNull(::readMetadata)
             .sortedByDescending { it.installedAtEpochMillis }.toList()
     }
@@ -85,7 +92,7 @@ class ModelAssetCatalog(private val modelsDirectory: File) {
     }
 
     private companion object {
-        val UUID_PATTERN = Regex("^[a-f0-9-]{36}$")
+        val UUID_PATTERN = Regex("^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$")
         val SHA256_PATTERN = Regex("^[a-f0-9]{64}$")
     }
 }
