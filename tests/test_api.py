@@ -546,3 +546,19 @@ def test_workflow_event_api_records_local_agent_failure_and_retry_state(
     assert [event["event_type"] for event in events.json()["events"]] == [
         "created", "approved", "step_started", "step_failed"
     ]
+
+
+def test_tool_policy_rejects_malformed_metadata(monkeypatch) -> None:
+    from vyron.tools import ToolExecutionError, get_tool_policy
+    from vyron.tools.registry import TOOL_CATALOG
+
+    original = TOOL_CATALOG["list_workspace_files"]["risk"]
+    monkeypatch.setitem(TOOL_CATALOG["list_workspace_files"], "risk", [])
+    try:
+        try:
+            get_tool_policy("list_workspace_files")
+            raise AssertionError("Malformed policy metadata must be rejected")
+        except ToolExecutionError as exc:
+            assert "metadata is invalid" in str(exc)
+    finally:
+        TOOL_CATALOG["list_workspace_files"]["risk"] = original
