@@ -17,6 +17,7 @@ from vyron.agents.models import StepResult, WorkflowApproval, WorkflowPlan
 from vyron.config.settings import get_settings
 from vyron.desktop.onboarding import inspect_ollama
 from vyron.integrations.bridge import router as bridge_router
+from vyron.memory import ConversationMemory, SQLiteMemoryStore
 from vyron.providers.contracts import ImageAnalysisProvider, TextGenerationProvider
 from vyron.providers.ollama import OllamaProvider
 from vyron.providers.openai_responses import OpenAIResponsesProvider
@@ -84,37 +85,16 @@ def init_database(db_path: Path) -> None:
 
 
 def save_message(db_path: Path, conversation_id: str, role: str, content: str) -> None:
-    with sqlite3.connect(db_path) as connection:
-        connection.execute("INSERT INTO messages (conversation_id, role, content) VALUES (?, ?, ?)",
-                           (conversation_id, role, content))
+    SQLiteMemoryStore(db_path).save_message(conversation_id, role, content)
 
 
 def recent_messages(db_path: Path, conversation_id: str, limit: int = 12) -> list[dict]:
-    with sqlite3.connect(db_path) as connection:
-        connection.row_factory = sqlite3.Row
-        rows = connection.execute(
-            "SELECT role, content, created_at FROM messages WHERE conversation_id=? "
-            "ORDER BY id DESC LIMIT ?", (conversation_id, limit)).fetchall()
-    return [dict(row) for row in reversed(rows)]
+    return SQLiteMemoryStore(db_path).recent_messages(conversation_id, limit)
 
 
 def search_messages(db_path: Path, query: str, conversation_id: str | None,
                     limit: int) -> list[dict]:
-    terms = re.findall(r"[A-Za-z0-9_]+", query)
-    if not terms:
-        return []
-    match_query = " AND ".join(f'"{term}"' for term in terms)
-    sql = ("SELECT m.conversation_id, m.role, m.content, m.created_at "
-           "FROM messages_fts f JOIN messages m ON m.id=f.rowid WHERE messages_fts MATCH ?")
-    params: list[object] = [match_query]
-    if conversation_id:
-        sql += " AND m.conversation_id=?"
-        params.append(conversation_id)
-    sql += " ORDER BY m.id DESC LIMIT ?"
-    params.append(limit)
-    with sqlite3.connect(db_path) as connection:
-        connection.row_factory = sqlite3.Row
-        return [dict(row) for row in connection.execute(sql, params).fetchall()]
+    return SQLiteMemoryStore(db_path).search_messages(query, conversation_id, limit)
 
 
 def audit_tool(db_path: Path, tool_name: str, path: str | None,
@@ -269,7 +249,8 @@ async def providers() -> dict[str, object]:
 @app.get("/api/v1/conversations/{conversation_id}/messages")
 async def conversation_history(conversation_id: str,
                                limit: int = Query(default=50, ge=1, le=200)):
-    rows = recent_messages(settings.data_dir / "vyron.db", conversation_id, limit)
+    memory: ConversationMemory = SQLiteMemoryStore(settings.data_dir / "vyron.db")
+    rows = memory.recent_messages(conversation_id, limit)
     return {"conversation_id": conversation_id, "messages": rows}
 
 
@@ -277,7 +258,8 @@ async def conversation_history(conversation_id: str,
 async def memory_search(q: str = Query(min_length=1, max_length=200),
                         conversation_id: str | None = Query(default=None, min_length=1, max_length=128),
                         limit: int = Query(default=20, ge=1, le=100)):
-    rows = search_messages(settings.data_dir / "vyron.db", q, conversation_id, limit)
+    memory: ConversationMemory = SQLiteMemoryStore(settings.data_dir / "vyron.db")
+    rows = memory.search_messages(q, conversation_id, limit)
     return {"query": q, "count": len(rows), "results": rows}
 
 
@@ -519,6 +501,7 @@ async def complete_agent_step(workflow_id: str, step_id: str,
 @app.post("/api/v1/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest) -> ChatResponse:
     db_path = settings.data_dir / "vyron.db"
+    memory: ConversationMemory = SQLiteMemoryStore(db_path)
     provider: TextGenerationProvider
     if request.provider == "openai":
         if not request.cloud_consent:
@@ -531,14 +514,14 @@ async def chat(request: ChatRequest) -> ChatResponse:
         prompt = request.message
     else:
         provider = OllamaProvider(settings.ollama_base_url, settings.ollama_model)
-        history = recent_messages(db_path, request.conversation_id, 12)
+        history = memory.recent_messages(request.conversation_id, 12)
         context = "\n".join(f"{m['role'].capitalize()}: {m['content']}" for m in history)
         prompt = (f"Conversation history (use only when relevant):\n{context}\n\nUser: {request.message}"
                   if context else request.message)
-    save_message(db_path, request.conversation_id, "user", request.message)
+    memory.save_message(request.conversation_id, "user", request.message)
     try:
         reply = await provider.chat(prompt)
     except (httpx.HTTPError, RuntimeError) as exc:
         raise HTTPException(status_code=502, detail=f"AI provider error: {exc}") from exc
-    save_message(db_path, request.conversation_id, "assistant", reply)
+    memory.save_message(request.conversation_id, "assistant", reply)
     return ChatResponse(conversation_id=request.conversation_id, provider=request.provider, reply=reply)
