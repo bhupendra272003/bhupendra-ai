@@ -320,27 +320,30 @@ private fun VyronMobileShell(
                                 } catch (_: Exception) {
                                     storageNotice = "Could not save this message. Check device storage."
                                 }
-                                val result = try {
-                                    provider.generateReply(prompt)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (_: Exception) {
-                                    InferenceResult.InsufficientResources
-                                }
-                                val reply = when (result) {
-                                    is InferenceResult.Success -> result.text
-                                    InferenceResult.ModelNotReady ->
-                                        "The on-device model is not installed yet. Your message stayed on this device."
-                                    InferenceResult.InsufficientResources ->
-                                        "The on-device assistant is currently unavailable because device resources are insufficient."
-                                }
-                                messages.add(ChatMessage(UUID.randomUUID().toString(), reply, false, System.currentTimeMillis()))
                                 try {
-                                    persistCurrentConversation()
-                                } catch (_: Exception) {
-                                    storageNotice = "Reply is visible, but the conversation could not be saved."
+                                    val result = try {
+                                        provider.generateReply(prompt)
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        InferenceResult.InsufficientResources
+                                    }
+                                    val reply = when (result) {
+                                        is InferenceResult.Success -> result.text
+                                        InferenceResult.ModelNotReady ->
+                                            "The on-device model is not installed yet. Your message stayed on this device."
+                                        InferenceResult.InsufficientResources ->
+                                            "The on-device assistant is currently unavailable because device resources are insufficient."
+                                    }
+                                    messages.add(ChatMessage(UUID.randomUUID().toString(), reply, false, System.currentTimeMillis()))
+                                    try {
+                                        persistCurrentConversation()
+                                    } catch (_: Exception) {
+                                        storageNotice = "Reply is visible, but the conversation could not be saved."
+                                    }
+                                } finally {
+                                    isGenerating = false
                                 }
-                                isGenerating = false
                             }
                         }
                     },
