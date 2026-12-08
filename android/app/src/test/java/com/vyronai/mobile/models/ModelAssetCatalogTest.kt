@@ -155,7 +155,7 @@ class ModelAssetCatalogTest {
             )
             assertFalse(catalog.delete(aliasId))
             assertTrue(importedResult.modelFile.isFile)
-            assertTrue(File(root, metadata.id).isDirectory)
+            assertTrue(java.io.File(root, metadata.id).isDirectory)
         } finally {
             root.deleteRecursively()
         }
