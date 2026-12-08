@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Literal
 
 MAX_READ_BYTES = 256 * 1024
 MAX_WRITE_CHARS = 128 * 1024
@@ -24,6 +25,26 @@ TOOL_CATALOG: dict[str, dict[str, Any]] = {
         "arguments": {"path": "New .txt, .md, .json, or .csv path", "content": "Text (max 128 KB)"},
     },
 }
+
+
+@dataclass(frozen=True)
+class ToolPolicy:
+    """Immutable approval and risk metadata for a registered tool."""
+
+    risk: Literal["low", "medium", "high"]
+    approval_required: bool
+
+
+def get_tool_policy(name: str) -> ToolPolicy:
+    """Return validated policy metadata without exposing mutable catalog entries."""
+    definition = TOOL_CATALOG.get(name)
+    if definition is None:
+        raise ToolExecutionError("Unknown tool.")
+    risk = definition.get("risk")
+    approval_required = definition.get("approval_required")
+    if risk not in {"low", "medium", "high"} or not isinstance(approval_required, bool):
+        raise ToolExecutionError("Tool policy metadata is invalid.")
+    return ToolPolicy(risk=risk, approval_required=approval_required)
 
 
 class ToolExecutionError(ValueError):
