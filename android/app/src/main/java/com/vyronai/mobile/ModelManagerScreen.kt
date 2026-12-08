@@ -42,20 +42,28 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
             busy = true
             status = "Importing and verifying selected file…"
             scope.launch {
-                val result = repository.importDocument(uri)
-                status = when (result) {
-                    is ModelImportResult.Imported -> "Imported ${result.metadata.displayName}. File integrity recorded; runtime compatibility is not yet tested."
-                    is ModelImportResult.Rejected -> when (result.reason) {
-                        RejectionReason.EMPTY_FILE -> "Rejected: selected file is empty."
-                        RejectionReason.MODEL_TOO_LARGE -> "Rejected: file exceeds the 512 MiB safety limit."
-                        RejectionReason.INSUFFICIENT_STORAGE -> "Rejected: insufficient free space while preserving the 1 GiB reserve."
-                        RejectionReason.INVALID_EXPECTED_SHA256 -> "Rejected: invalid expected SHA-256."
-                        RejectionReason.SHA256_MISMATCH -> "Rejected: SHA-256 verification failed."
+                try {
+                    val result = repository.importDocument(uri)
+                    status = when (result) {
+                        is ModelImportResult.Imported -> "Imported ${result.metadata.displayName}. File integrity recorded; runtime compatibility is not yet tested."
+                        is ModelImportResult.Rejected -> when (result.reason) {
+                            RejectionReason.EMPTY_FILE -> "Rejected: selected file is empty."
+                            RejectionReason.MODEL_TOO_LARGE -> "Rejected: file exceeds the 512 MiB safety limit."
+                            RejectionReason.INSUFFICIENT_STORAGE -> "Rejected: insufficient free space while preserving the 1 GiB reserve."
+                            RejectionReason.INVALID_EXPECTED_SHA256 -> "Rejected: invalid expected SHA-256."
+                            RejectionReason.SHA256_MISMATCH -> "Rejected: SHA-256 verification failed."
+                        }
+                        is ModelImportResult.Failed -> "Import failed: ${result.message}"
                     }
-                    is ModelImportResult.Failed -> "Import failed: ${result.message}"
+                    refresh()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    status = "Import failed: " + (error.message ?: "Unexpected error")
+                    runCatching { refresh() }
+                } finally {
+                    busy = false
                 }
-                refresh()
-                busy = false
             }
         }
     }
