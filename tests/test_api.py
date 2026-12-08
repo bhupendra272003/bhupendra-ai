@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from vyron.api import app as app_module
 from vyron.api.app import app, init_database, save_message, search_messages
-from vyron.tools import execute_tool
+from vyron.tools import execute_tool, get_tool_policy
 from vyron.tools.registry import ToolExecutionError
 
 
@@ -202,6 +202,19 @@ def test_tool_catalog_and_explicit_approval(tmp_path: Path, monkeypatch) -> None
     assert catalog.json()["execution_policy"] == "explicit_approval_per_call"
     assert denied.status_code == 403
     assert audit.json()["events"][0]["status"] == "denied"
+
+
+
+def test_tool_policy_contract_requires_approval_for_every_registered_tool() -> None:
+    for name in app_module.TOOL_CATALOG:
+        policy = get_tool_policy(name)
+        assert policy.risk in {"low", "medium", "high"}
+        assert policy.approval_required is True
+    try:
+        get_tool_policy("unregistered_tool")
+        raise AssertionError("Unknown tools must not receive a policy.")
+    except ToolExecutionError as exc:
+        assert "Unknown" in str(exc)
 
 
 def test_approved_tool_can_list_read_and_create_files(tmp_path: Path) -> None:
