@@ -26,11 +26,16 @@ sealed class VoiceCommand {
     data class OpenApp(val appName: String) : VoiceCommand()
     data class DialNumber(val number: String) : VoiceCommand()
     data class SetTimer(val seconds: Int) : VoiceCommand()
+    data class SetAlarm(val hour: Int, val minutes: Int) : VoiceCommand()
 }
 
 object VoiceCommandRouter {
     private val timerPattern = Regex(
         """^(?:hey\s+(?:b[\s-]*one|bee\s+one)[, ]*)?(?:set )?timer for (\d{1,5}) (second|seconds|sec|minute|minutes|min|hour|hours)$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val alarmPattern = Regex(
+        """^(?:please )?(?:set (?:an )?alarm for|wake me up at) (\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?$""",
         RegexOption.IGNORE_CASE
     )
     private val youtubeSearchPattern = Regex("""^(?:please )?(?:search|find) (?:on )?youtube for (.{1,120})$""", RegexOption.IGNORE_CASE)
@@ -56,6 +61,20 @@ object VoiceCommandRouter {
     fun parse(raw: String): VoiceCommand? {
         // Preserve original message casing and punctuation for WhatsApp drafts.
         val preservedInput = raw.trim().replace(Regex("""\s+"""), " ")
+        val alarmMatch = alarmPattern.matchEntire(preservedInput)
+        if (alarmMatch != null) {
+            val spokenHour = alarmMatch.groupValues[1].toIntOrNull() ?: return null
+            val minutes = alarmMatch.groupValues[2].takeIf { it.isNotEmpty() }?.toIntOrNull() ?: 0
+            val period = alarmMatch.groupValues[3].lowercase()
+            val hour = when (period) {
+                "am" -> if (spokenHour in 1..12) spokenHour % 12 else return null
+                "pm" -> if (spokenHour in 1..12) (spokenHour % 12) + 12 else return null
+                else -> spokenHour
+            }
+            if (hour !in 0..23 || minutes !in 0..59) return null
+            return VoiceCommand.SetAlarm(hour, minutes)
+        }
+
         val volumeAction = when {
             volumeUpPattern.matches(preservedInput) -> MediaVolumeAction.UP
             volumeDownPattern.matches(preservedInput) -> MediaVolumeAction.DOWN
@@ -177,6 +196,12 @@ object VoiceCommandRouter {
             VoiceCommand.CheckBatteryStatus -> return checkBatteryStatus(context)
             VoiceCommand.CheckStorageStatus -> return checkStorageStatus(context)
             is VoiceCommand.DialNumber -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + command.number))
+            is VoiceCommand.SetAlarm -> Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                putExtra(AlarmClock.EXTRA_HOUR, command.hour)
+                putExtra(AlarmClock.EXTRA_MINUTES, command.minutes)
+                putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                putExtra(AlarmClock.EXTRA_MESSAGE, "B-ONE alarm")
+            }
             is VoiceCommand.SetTimer -> Intent(AlarmClock.ACTION_SET_TIMER).apply {
                 putExtra(AlarmClock.EXTRA_LENGTH, command.seconds)
                 putExtra(AlarmClock.EXTRA_SKIP_UI, false)
@@ -202,6 +227,7 @@ object VoiceCommandRouter {
                 VoiceCommand.CheckStorageStatus -> "Checking internal storage."
                 is VoiceCommand.DialNumber -> "Opening the dialler. Review the number before placing the call."
                 is VoiceCommand.SetTimer -> "Opening the clock app to set your timer."
+                is VoiceCommand.SetAlarm -> "Opening the clock app to review and save your alarm."
                 VoiceCommand.OpenInstagramReels -> "Opening Instagram Reels."
                 is VoiceCommand.DraftWhatsAppMessage -> "Opening WhatsApp with a draft. Review it and tap Send yourself."
                 is VoiceCommand.SearchYouTube -> "Opening YouTube search results. Choose a video yourself."
