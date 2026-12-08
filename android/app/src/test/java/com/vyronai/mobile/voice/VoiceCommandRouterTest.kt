@@ -56,6 +56,21 @@ class VoiceCommandRouterTest {
         assertNull(VoiceCommandRouter.parse("search YouTube for " + "x".repeat(121)))
     }
 
+    @Test fun parsesCalendarEventRequestsAndRejectsInvalidDetails() {
+        val parsed = VoiceCommandRouter.parse(
+            "create calendar event Project review on 2026-12-09 at 14:30 for 45 minutes"
+        )
+        assert(parsed is VoiceCommand.CreateCalendarEvent)
+        parsed as VoiceCommand.CreateCalendarEvent
+        assertEquals("Project review", parsed.title)
+        assertEquals(45L * 60_000L, parsed.endMillis - parsed.startMillis)
+
+        assertNull(VoiceCommandRouter.parse("create event Meeting on 2026-02-30 at 14:30 for 45 minutes"))
+        assertNull(VoiceCommandRouter.parse("create event Meeting on 2026-12-09 at 25:30 for 45 minutes"))
+        assertNull(VoiceCommandRouter.parse("create event Meeting on 2026-12-09 at 14:30 for 0 minutes"))
+        assertNull(VoiceCommandRouter.parse("create event Meeting on 2026-12-09 at 14:30 for 1441 minutes"))
+    }
+
     @Test fun parsesShareTextRequestsWithoutSendingAutomatically() {
         assertEquals(
             VoiceCommand.ShareText("Hello from B-ONE!"),
