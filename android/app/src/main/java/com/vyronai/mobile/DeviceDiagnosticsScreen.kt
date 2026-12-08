@@ -1,7 +1,10 @@
 package com.vyronai.mobile
 
 import android.app.ActivityManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.widget.Toast
 import android.os.Build
 import android.os.StatFs
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +60,19 @@ private fun collectDiagnostics(context: Context): DeviceDiagnostics {
 private fun formatGiB(bytes: Long): String =
     String.format(Locale.US, "%.2f GiB", bytes / (1024.0 * 1024.0 * 1024.0))
 
+private fun DeviceDiagnostics.toReportText(): String = listOf(
+    "VYRON AI device diagnostics",
+    "Android version: $androidVersion",
+    "Android API: $apiLevel",
+    "Supported ABIs: $abis",
+    "Available storage: ${formatGiB(availableStorageBytes)}",
+    "Total storage partition: ${formatGiB(totalStorageBytes)}",
+    "Available system RAM: ${formatGiB(availableRamBytes)}",
+    "Total system RAM: ${formatGiB(totalRamBytes)}",
+    "Android low-RAM device: ${if (lowRamDevice) "Yes" else "No"}",
+    "Note: values are read-only snapshots; they do not guarantee model compatibility or runtime performance."
+).joinToString("\n")
+
 @Composable
 fun DeviceDiagnosticsScreen(context: Context, onBack: () -> Unit) {
     var diagnostics by remember { mutableStateOf<DeviceDiagnostics?>(null) }
@@ -79,6 +95,17 @@ fun DeviceDiagnosticsScreen(context: Context, onBack: () -> Unit) {
             onClick = { diagnostics = collectDiagnostics(context.applicationContext) },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Refresh diagnostics") }
+
+        Button(
+            onClick = {
+                val info = diagnostics ?: return@Button
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("VYRON AI device diagnostics", info.toReportText()))
+                Toast.makeText(context, "Device report copied. Paste it into this chat.", Toast.LENGTH_LONG).show()
+            },
+            enabled = diagnostics != null,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Copy device report") }
 
         val info = diagnostics
         if (info == null) {
