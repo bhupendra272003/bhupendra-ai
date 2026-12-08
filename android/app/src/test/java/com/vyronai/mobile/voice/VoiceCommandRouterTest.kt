@@ -11,16 +11,20 @@ class VoiceCommandRouterTest {
         assertEquals(VoiceCommand.OpenBluetoothSettings, VoiceCommandRouter.parse("turn on bluetooth"))
         assertEquals(VoiceCommand.OpenCamera, VoiceCommandRouter.parse("take a photo"))
     }
-
     @Test fun parsesInstalledAppLaunchRequests() {
         assertEquals(VoiceCommand.OpenApp("youtube"), VoiceCommandRouter.parse("open YouTube"))
         assertEquals(VoiceCommand.OpenApp("cricfy"), VoiceCommandRouter.parse("start Cricfy"))
         assertEquals(VoiceCommand.OpenApp("instagram"), VoiceCommandRouter.parse("launch Instagram"))
         assertEquals(VoiceCommand.OpenApp("whatsapp"), VoiceCommandRouter.parse("open WhatsApp Messenger"))
         assertEquals(VoiceCommand.OpenApp("instagram"), VoiceCommandRouter.parse("open insta"))
-        assertNull(VoiceCommandRouter.parse("open Instagram and go to reels"))
+        assertNull(VoiceCommandRouter.parse("open Instagram and go to messages"))
     }
-
+    @Test fun parsesOnlyExplicitInstagramReelsNavigation() {
+        assertEquals(VoiceCommand.OpenInstagramReels, VoiceCommandRouter.parse("open Instagram Reels"))
+        assertEquals(VoiceCommand.OpenInstagramReels, VoiceCommandRouter.parse("open Instagram and go to Reels"))
+        assertEquals(VoiceCommand.OpenInstagramReels, VoiceCommandRouter.parse("launch instagram reels"))
+        assertNull(VoiceCommandRouter.parse("open Instagram and send a message"))
+    }
     @Test fun parsesTimersWithUnitConversionAndBounds() {
         assertEquals(VoiceCommand.SetTimer(300), VoiceCommandRouter.parse("set timer for 5 minutes"))
         assertEquals(VoiceCommand.SetTimer(90), VoiceCommandRouter.parse("timer for 90 seconds"))
@@ -30,13 +34,11 @@ class VoiceCommandRouterTest {
         assertNull(VoiceCommandRouter.parse("set timer for 25 hours"))
         assertNull(VoiceCommandRouter.parse("hey vyron set timer for 5 minutes"))
     }
-
     @Test fun dialCommandOnlyOpensDiallerWithDigits() {
         assertEquals(VoiceCommand.DialNumber("9876543210"), VoiceCommandRouter.parse("call 98765 43210"))
         assertNull(VoiceCommandRouter.parse("call emergency services"))
         assertNull(VoiceCommandRouter.parse("call 123"))
     }
-
     @Test fun unknownOrAmbiguousCommandsStayInChat() {
         assertNull(VoiceCommandRouter.parse("turn off all security"))
         assertNull(VoiceCommandRouter.parse("send money to Rahul"))
