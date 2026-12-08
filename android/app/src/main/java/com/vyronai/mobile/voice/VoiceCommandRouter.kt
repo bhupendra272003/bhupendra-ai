@@ -14,6 +14,7 @@ sealed class VoiceCommand {
     object OpenCamera : VoiceCommand()
     object OpenInstagramReels : VoiceCommand()
     data class DraftWhatsAppMessage(val phoneNumber: String, val message: String) : VoiceCommand()
+    data class SearchYouTube(val query: String) : VoiceCommand()
     data class OpenApp(val appName: String) : VoiceCommand()
     data class DialNumber(val number: String) : VoiceCommand()
     data class SetTimer(val seconds: Int) : VoiceCommand()
@@ -24,6 +25,7 @@ object VoiceCommandRouter {
         """^(?:hey\s+(?:b[\s-]*one|bee\s+one)[, ]*)?(?:set )?timer for (\d{1,5}) (second|seconds|sec|minute|minutes|min|hour|hours)$""",
         RegexOption.IGNORE_CASE
     )
+    private val youtubeSearchPattern = Regex("""^(?:please )?(?:search|find) (?:on )?youtube for (.{1,120})$""", RegexOption.IGNORE_CASE)
     private val whatsappDraftPattern = Regex(
         """^(?:send )?(?:a )?whatsapp message to ([+0-9() .-]{7,24}) saying (.{1,500})$""",
         RegexOption.IGNORE_CASE
@@ -39,6 +41,11 @@ object VoiceCommandRouter {
     fun parse(raw: String): VoiceCommand? {
         // Preserve original message casing and punctuation for WhatsApp drafts.
         val preservedInput = raw.trim().replace(Regex("""\s+"""), " ")
+        val youtubeSearch = youtubeSearchPattern.matchEntire(preservedInput)
+        if (youtubeSearch != null) {
+            val query = youtubeSearch.groupValues[1].trim()
+            return if (query.isNotBlank()) VoiceCommand.SearchYouTube(query) else null
+        }
         val whatsappDraft = whatsappDraftPattern.matchEntire(preservedInput)
         if (whatsappDraft != null) {
             val phone = whatsappDraft.groupValues[1].filter { it.isDigit() }
@@ -112,6 +119,7 @@ object VoiceCommandRouter {
         if (command is VoiceCommand.DraftWhatsAppMessage) {
             return openWhatsAppDraft(context, command)
         }
+        if (command is VoiceCommand.SearchYouTube) return searchYouTube(context, command.query)
         if (command is VoiceCommand.OpenApp) return openInstalledApp(context, command.appName)
 
         val intent = when (command) {
@@ -127,6 +135,7 @@ object VoiceCommandRouter {
             }
             VoiceCommand.OpenInstagramReels -> return AccessibilityCommandBridge.openInstagramReels(context)
             is VoiceCommand.DraftWhatsAppMessage -> return openWhatsAppDraft(context, command)
+            is VoiceCommand.SearchYouTube -> return searchYouTube(context, command.query)
             is VoiceCommand.OpenApp -> return openInstalledApp(context, command.appName)
         }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
@@ -141,10 +150,22 @@ object VoiceCommandRouter {
                 is VoiceCommand.SetTimer -> "Opening the clock app to set your timer."
                 VoiceCommand.OpenInstagramReels -> "Opening Instagram Reels."
                 is VoiceCommand.DraftWhatsAppMessage -> "Opening WhatsApp with a draft. Review it and tap Send yourself."
+                is VoiceCommand.SearchYouTube -> "Opening YouTube search results. Choose a video yourself."
                 is VoiceCommand.OpenApp -> "Opening " + command.appName + "."
             }
         } catch (_: Exception) {
             "I couldn't open that feature on this phone."
+        }
+    }
+
+
+    private fun searchYouTube(context: Context, query: String): String {
+        val uri = Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query))
+        return try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening YouTube search results. Choose a video yourself."
+        } catch (_: Exception) {
+            "I couldn't open YouTube search. No video was played."
         }
     }
 
