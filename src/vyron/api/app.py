@@ -164,9 +164,19 @@ def diagnostics() -> dict[str, object]:
     models = ollama.get("models", []) if ollama.get("ok") else []
     chat_model = settings.ollama_model.strip()
     vision_model = settings.ollama_vision_model.strip()
-    chat_available = bool(chat_model and chat_model in models)
+    ollama_reachable = bool(ollama.get("ok"))
+    chat_available = bool(ollama_reachable and chat_model and chat_model in models)
+    chat_model_status = (
+        "unknown" if not ollama_reachable else
+        "available" if chat_available else "missing"
+    )
     vision_configured = bool(vision_model)
-    vision_available = bool(vision_configured and vision_model in models)
+    vision_available = bool(ollama_reachable and vision_configured and vision_model in models)
+    vision_status = (
+        "not_configured" if not vision_configured else
+        "unknown" if not ollama_reachable else
+        "available" if vision_available else "missing"
+    )
 
     database_path = settings.data_dir / "vyron.db"
     workspace_path = settings.data_dir / "workspace"
@@ -193,14 +203,13 @@ def diagnostics() -> dict[str, object]:
             "status": "ready" if ollama.get("ok") else "unavailable",
             "version": ollama.get("version", ""),
             "installed_model_count": len(models),
+            "installed_models": models,
             "chat_model": chat_model,
-            "chat_model_status": "available" if chat_available else "missing",
+            "chat_model_status": chat_model_status,
         },
         "vision": {
             "model": vision_model,
-            "status": "not_configured" if not vision_configured else (
-                "available" if vision_available else "missing"
-            ),
+            "status": vision_status,
         },
         "storage": {
             "status": "ready" if storage_ready else "attention",
