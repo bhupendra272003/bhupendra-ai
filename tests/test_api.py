@@ -39,6 +39,7 @@ def test_diagnostics_reports_local_models_and_storage_without_secrets(tmp_path: 
     payload = response.json()
     assert payload["overall"] == "ready"
     assert payload["ollama"]["chat_model_status"] == "available"
+    assert payload["ollama"]["installed_models"] == ["llama3.2:3b", "llava:7b"]
     assert payload["vision"]["status"] == "available"
     assert payload["storage"]["database"]["integrity"] == "ok"
     assert payload["storage"]["workspace"]["writable"] is True
@@ -61,7 +62,10 @@ def test_diagnostics_reports_missing_local_model_and_storage(tmp_path: Path, mon
     assert response.status_code == 200
     assert payload["overall"] == "attention"
     assert payload["ollama"]["status"] == "unavailable"
-    assert payload["ollama"]["chat_model_status"] == "missing"
+    assert payload["ollama"]["chat_model_status"] == "unknown"
+    assert payload["ollama"]["installed_model_count"] == 0
+    assert payload["ollama"]["installed_models"] == []
+    assert payload["vision"]["status"] == "unknown"
     # The API startup lifecycle initializes its local database and workspace.
     assert payload["storage"]["database"]["exists"] is True
     assert payload["storage"]["database"]["integrity"] == "ok"
