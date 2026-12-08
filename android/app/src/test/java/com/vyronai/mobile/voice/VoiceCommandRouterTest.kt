@@ -135,6 +135,16 @@ class VoiceCommandRouterTest {
         assertNull(VoiceCommandRouter.parse("send WhatsApp message to +91 123 saying hello"))
     }
 
+    @Test fun parsesOfflineDateAndTimeRequests() {
+        assertEquals(VoiceCommand.CheckCurrentTime, VoiceCommandRouter.parse("what time is it"))
+        assertEquals(VoiceCommand.CheckCurrentTime, VoiceCommandRouter.parse("tell me the time"))
+        assertEquals(VoiceCommand.CheckCurrentDate, VoiceCommandRouter.parse("what is today's date"))
+        assertEquals(VoiceCommand.CheckCurrentDate, VoiceCommandRouter.parse("current date"))
+        assertEquals(VoiceCommand.CheckCurrentDay, VoiceCommandRouter.parse("what day is today"))
+        assertEquals(VoiceCommand.CheckCurrentDay, VoiceCommandRouter.parse("which day is it"))
+        assertNull(VoiceCommandRouter.parse("change today's date"))
+    }
+
     @Test fun parsesAlarmRequestsWithTwelveAndTwentyFourHourTimes() {
         assertEquals(VoiceCommand.SetAlarm(6, 30), VoiceCommandRouter.parse("set alarm for 6:30 am"))
         assertEquals(VoiceCommand.SetAlarm(18, 5), VoiceCommandRouter.parse("wake me up at 6:05 pm"))
