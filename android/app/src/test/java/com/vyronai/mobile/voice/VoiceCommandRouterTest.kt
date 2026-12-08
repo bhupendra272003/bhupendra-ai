@@ -61,6 +61,23 @@ class VoiceCommandRouterTest {
         assertNull(VoiceCommandRouter.parse("search Google for " + "x".repeat(121)))
     }
 
+    @Test fun parsesMapPlaceSearchAndPreservesDestination() {
+        assertEquals(
+            VoiceCommand.FindOnMap("City Palace, Udaipur"),
+            VoiceCommandRouter.parse("navigate to City Palace, Udaipur")
+        )
+        assertEquals(
+            VoiceCommand.FindOnMap("Railway Station Udaipur"),
+            VoiceCommandRouter.parse("take me to Railway Station Udaipur")
+        )
+        assertEquals(
+            VoiceCommand.FindOnMap("Fateh Sagar Lake"),
+            VoiceCommandRouter.parse("find on maps Fateh Sagar Lake")
+        )
+        assertNull(VoiceCommandRouter.parse("navigate to"))
+        assertNull(VoiceCommandRouter.parse("navigate to " + "x".repeat(121)))
+    }
+
     @Test fun parsesWhatsAppDraftWithoutLosingMessageCapitalization() {
         assertEquals(
             VoiceCommand.DraftWhatsAppMessage("919876543210", "Hello Rahul, I'll reach by 6 PM!"),
