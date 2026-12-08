@@ -69,3 +69,22 @@ def test_sqlite_memory_search_supports_unicode_terms(tmp_path) -> None:
 
     assert len(results) == 1
     assert "उदयपुर" in results[0]["content"]
+
+
+def test_sqlite_memory_store_bounds_query_limits_and_scopes_empty_id(tmp_path) -> None:
+    import pytest
+
+    db_path = tmp_path / "vyron.db"
+    init_database(db_path)
+    memory = SQLiteMemoryStore(db_path)
+    memory.save_message("thread", "user", "shared dashboard note")
+
+    assert memory.search_messages("dashboard", conversation_id="") == []
+    with pytest.raises(ValueError, match="limit"):
+        memory.recent_messages("thread", limit=-1)
+    with pytest.raises(ValueError, match="limit"):
+        memory.recent_messages("thread", limit=201)
+    with pytest.raises(ValueError, match="limit"):
+        memory.search_messages("dashboard", limit=0)
+    with pytest.raises(ValueError, match="limit"):
+        memory.search_messages("dashboard", limit=201)
