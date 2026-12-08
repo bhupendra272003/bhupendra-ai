@@ -69,7 +69,6 @@ object AccessibilityCommandBridge {
         return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
     }
 
-    private const val INSTAGRAM_PACKAGE_UNUSED = "com.instagram.android"
 }
 
 class InstagramReelsAccessibilityService : AccessibilityService() {
