@@ -42,7 +42,8 @@ def get_tool_policy(name: str) -> ToolPolicy:
         raise ToolExecutionError("Unknown tool.")
     risk = definition.get("risk")
     approval_required = definition.get("approval_required")
-    if risk not in {"low", "medium", "high"} or not isinstance(approval_required, bool):
+    if (not isinstance(risk, str) or risk not in {"low", "medium", "high"}
+            or not isinstance(approval_required, bool)):
         raise ToolExecutionError("Tool policy metadata is invalid.")
     return ToolPolicy(risk=risk, approval_required=approval_required)
 
