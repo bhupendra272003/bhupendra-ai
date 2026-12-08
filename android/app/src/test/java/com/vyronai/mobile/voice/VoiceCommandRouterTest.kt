@@ -2,6 +2,7 @@ package com.vyronai.mobile.voice
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceCommandRouterTest {
@@ -60,7 +61,7 @@ class VoiceCommandRouterTest {
         val parsed = VoiceCommandRouter.parse(
             "create calendar event Project review on 2026-12-09 at 14:30 for 45 minutes"
         )
-        assert(parsed is VoiceCommand.CreateCalendarEvent)
+        assertTrue(parsed is VoiceCommand.CreateCalendarEvent)
         parsed as VoiceCommand.CreateCalendarEvent
         assertEquals("Project review", parsed.title)
         assertEquals(45L * 60_000L, parsed.endMillis - parsed.startMillis)
