@@ -16,6 +16,7 @@ sealed class VoiceCommand {
     data class DraftWhatsAppMessage(val phoneNumber: String, val message: String) : VoiceCommand()
     data class SearchYouTube(val query: String) : VoiceCommand()
     data class SearchWeb(val query: String) : VoiceCommand()
+    data class FindOnMap(val place: String) : VoiceCommand()
     data class OpenApp(val appName: String) : VoiceCommand()
     data class DialNumber(val number: String) : VoiceCommand()
     data class SetTimer(val seconds: Int) : VoiceCommand()
@@ -28,6 +29,7 @@ object VoiceCommandRouter {
     )
     private val youtubeSearchPattern = Regex("""^(?:please )?(?:search|find) (?:on )?youtube for (.{1,120})$""", RegexOption.IGNORE_CASE)
     private val webSearchPattern = Regex("""^(?:please )?(?:search|find) (?:on )?(?:google|the web|online) for (.{1,120})$""", RegexOption.IGNORE_CASE)
+    private val mapSearchPattern = Regex("""^(?:please )?(?:navigate to|directions to|take me to|find on maps|show on map) (.{1,120})$""", RegexOption.IGNORE_CASE)
     private val whatsappDraftPattern = Regex(
         """^(?:send )?(?:a )?whatsapp message to ([+0-9() .-]{7,24}) saying (.{1,500})$""",
         RegexOption.IGNORE_CASE
@@ -43,6 +45,11 @@ object VoiceCommandRouter {
     fun parse(raw: String): VoiceCommand? {
         // Preserve original message casing and punctuation for WhatsApp drafts.
         val preservedInput = raw.trim().replace(Regex("""\s+"""), " ")
+        val mapSearch = mapSearchPattern.matchEntire(preservedInput)
+        if (mapSearch != null) {
+            val place = mapSearch.groupValues[1].trim()
+            return if (place.isNotBlank()) VoiceCommand.FindOnMap(place) else null
+        }
         val webSearch = webSearchPattern.matchEntire(preservedInput)
         if (webSearch != null) {
             val query = webSearch.groupValues[1].trim()
@@ -128,6 +135,7 @@ object VoiceCommandRouter {
         }
         if (command is VoiceCommand.SearchYouTube) return searchYouTube(context, command.query)
         if (command is VoiceCommand.SearchWeb) return searchWeb(context, command.query)
+        if (command is VoiceCommand.FindOnMap) return findOnMap(context, command.place)
         if (command is VoiceCommand.OpenApp) return openInstalledApp(context, command.appName)
 
         val intent = when (command) {
@@ -145,6 +153,7 @@ object VoiceCommandRouter {
             is VoiceCommand.DraftWhatsAppMessage -> return openWhatsAppDraft(context, command)
             is VoiceCommand.SearchYouTube -> return searchYouTube(context, command.query)
             is VoiceCommand.SearchWeb -> return searchWeb(context, command.query)
+            is VoiceCommand.FindOnMap -> return findOnMap(context, command.place)
             is VoiceCommand.OpenApp -> return openInstalledApp(context, command.appName)
         }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
@@ -161,6 +170,7 @@ object VoiceCommandRouter {
                 is VoiceCommand.DraftWhatsAppMessage -> "Opening WhatsApp with a draft. Review it and tap Send yourself."
                 is VoiceCommand.SearchYouTube -> "Opening YouTube search results. Choose a video yourself."
                 is VoiceCommand.SearchWeb -> "Opening Google search results in your browser."
+                is VoiceCommand.FindOnMap -> "Showing the place on the map. Choose your route yourself."
                 is VoiceCommand.OpenApp -> "Opening " + command.appName + "."
             }
         } catch (_: Exception) {
@@ -168,6 +178,16 @@ object VoiceCommandRouter {
         }
     }
 
+
+    private fun findOnMap(context: Context, place: String): String {
+        val uri = Uri.parse("geo:0,0?q=" + Uri.encode(place))
+        return try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Showing the place on the map. Choose your route yourself."
+        } catch (_: Exception) {
+            "I couldn't open a maps app on this phone. No route was started."
+        }
+    }
 
     private fun searchWeb(context: Context, query: String): String {
         val uri = Uri.parse("https://www.google.com/search?q=" + Uri.encode(query))
