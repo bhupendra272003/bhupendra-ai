@@ -35,7 +35,7 @@ object VoiceCommandRouter {
         RegexOption.IGNORE_CASE
     )
     private val alarmPattern = Regex(
-        """^(?:please )?(?:set (?:an )?alarm for|wake me up at) (\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?$""",
+        """^(?:please )?(?:set (?:an )?alarm for|wake me up at) (\d{1,2})(?::(\d{2}))?\s*(am|pm)?$""",
         RegexOption.IGNORE_CASE
     )
     private val youtubeSearchPattern = Regex("""^(?:please )?(?:search|find) (?:on )?youtube for (.{1,120})$""", RegexOption.IGNORE_CASE)
