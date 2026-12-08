@@ -23,6 +23,7 @@ sealed class VoiceCommand {
     object CheckDeviceInfo : VoiceCommand()
     object OpenInstagramReels : VoiceCommand()
     data class DraftWhatsAppMessage(val phoneNumber: String, val message: String) : VoiceCommand()
+    data class ShareText(val text: String) : VoiceCommand()
     data class SearchYouTube(val query: String) : VoiceCommand()
     data class SearchWeb(val query: String) : VoiceCommand()
     data class FindOnMap(val place: String) : VoiceCommand()
@@ -52,6 +53,10 @@ object VoiceCommandRouter {
     private val volumeUnmutePattern = Regex("""^(?:please )?unmute (?:the )?(?:media )?volume$""", RegexOption.IGNORE_CASE)
     private val whatsappDraftPattern = Regex(
         """^(?:send )?(?:a )?whatsapp message to ([+0-9() .-]{7,24}) saying (.{1,500})$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val shareTextPattern = Regex(
+        """^(?:please )?share (?:this text|text|message)?\s*(.{1,500})$""",
         RegexOption.IGNORE_CASE
     )
     private val dialPattern = Regex("""^(?:please )?(?:call|dial) ([+0-9() .-]{5,24})$""", RegexOption.IGNORE_CASE)
@@ -115,6 +120,12 @@ object VoiceCommandRouter {
             } else {
                 null
             }
+        }
+
+        val shareMatch = shareTextPattern.matchEntire(preservedInput)
+        if (shareMatch != null) {
+            val shareContent = shareMatch.groupValues[1].trim()
+            return if (shareContent.isNotBlank()) VoiceCommand.ShareText(shareContent) else null
         }
 
         val text = raw.trim().lowercase()
@@ -235,6 +246,7 @@ object VoiceCommandRouter {
             }
             VoiceCommand.OpenInstagramReels -> return AccessibilityCommandBridge.openInstagramReels(context)
             is VoiceCommand.DraftWhatsAppMessage -> return openWhatsAppDraft(context, command)
+            is VoiceCommand.ShareText -> return shareText(context, command.text)
             is VoiceCommand.SearchYouTube -> return searchYouTube(context, command.query)
             is VoiceCommand.SearchWeb -> return searchWeb(context, command.query)
             is VoiceCommand.FindOnMap -> return findOnMap(context, command.place)
@@ -259,6 +271,7 @@ object VoiceCommandRouter {
                 is VoiceCommand.SetAlarm -> "Opening the clock app to review and save your alarm."
                 VoiceCommand.OpenInstagramReels -> "Opening Instagram Reels."
                 is VoiceCommand.DraftWhatsAppMessage -> "Opening WhatsApp with a draft. Review it and tap Send yourself."
+                is VoiceCommand.ShareText -> "Opening the Android share sheet. Choose an app and confirm sharing yourself."
                 is VoiceCommand.SearchYouTube -> "Opening YouTube search results. Choose a video yourself."
                 is VoiceCommand.SearchWeb -> "Opening Google search results in your browser."
                 is VoiceCommand.FindOnMap -> "Showing the place on the map. Choose your route yourself."
@@ -388,6 +401,21 @@ object VoiceCommandRouter {
             "Opening YouTube search results. Choose a video yourself."
         } catch (_: Exception) {
             "I couldn't open YouTube search. No video was played."
+        }
+    }
+
+    private fun shareText(context: Context, text: String): String {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        return try {
+            context.startActivity(
+                Intent.createChooser(sendIntent, "Share with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            "Opening the Android share sheet. Choose an app and confirm sharing yourself."
+        } catch (_: Exception) {
+            "I couldn't open the share sheet. Nothing was shared."
         }
     }
 

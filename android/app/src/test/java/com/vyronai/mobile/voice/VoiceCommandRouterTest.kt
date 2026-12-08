@@ -56,6 +56,23 @@ class VoiceCommandRouterTest {
         assertNull(VoiceCommandRouter.parse("search YouTube for " + "x".repeat(121)))
     }
 
+    @Test fun parsesShareTextRequestsWithoutSendingAutomatically() {
+        assertEquals(
+            VoiceCommand.ShareText("Hello from B-ONE!"),
+            VoiceCommandRouter.parse("share text Hello from B-ONE!")
+        )
+        assertEquals(
+            VoiceCommand.ShareText("Meeting notes for tomorrow"),
+            VoiceCommandRouter.parse("please share this text Meeting notes for tomorrow")
+        )
+        assertEquals(
+            VoiceCommand.ShareText("https://example.com"),
+            VoiceCommandRouter.parse("share https://example.com")
+        )
+        assertNull(VoiceCommandRouter.parse("share"))
+        assertNull(VoiceCommandRouter.parse("share text " + "x".repeat(501)))
+    }
+
     @Test fun parsesGoogleWebSearchAndPreservesQueryText() {
         assertEquals(
             VoiceCommand.SearchWeb("latest Android privacy settings"),
