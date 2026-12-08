@@ -12,6 +12,7 @@ Native Android companion built with Kotlin and Jetpack Compose. This module is a
 - SHA-256 integrity metadata and re-verification for imported model assets; model catalog entries reject malformed IDs and all directory, metadata, or payload symlink aliases, including links that remain inside app-private storage.
 - Installed-model inventory and user-initiated model deletion.
 - Device diagnostics and a runtime-readiness evaluator for Android API level, ABI, available RAM, and free storage; invalid/negative measurements or model requirements are rejected instead of being treated as ready.
+- A model/runtime compatibility contract that compares runtime identity, numeric version, model format, and device requirements before activation; it is metadata-only and does not load models or discover/install a runtime.
 - No bundled model binary and no automatic model download.
 
 ## Not implemented yet
