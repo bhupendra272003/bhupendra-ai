@@ -20,7 +20,8 @@ class ModelAssetCatalog(private val modelsDirectory: File) {
         val root = runCatching { modelsDirectory.canonicalFile }.getOrNull() ?: return emptyList()
         return modelsDirectory.listFiles().orEmpty().asSequence()
             .filter { candidate ->
-                if (!candidate.isDirectory || candidate.name.startsWith(".")) return@filter false
+                if (java.nio.file.Files.isSymbolicLink(candidate.toPath()) ||
+                    !candidate.isDirectory || candidate.name.startsWith(".")) return@filter false
                 runCatching {
                     val canonical = candidate.canonicalFile
                     canonical.parentFile == root && canonical != root
@@ -36,9 +37,17 @@ class ModelAssetCatalog(private val modelsDirectory: File) {
         }
         try {
             val root = modelsDirectory.canonicalFile
-            val directory = File(root, metadata.id).canonicalFile
+            val requestedDirectory = File(root, metadata.id)
+            if (java.nio.file.Files.isSymbolicLink(requestedDirectory.toPath())) {
+                return@withContext ModelAssetVerification.INVALID_ASSET
+            }
+            val directory = requestedDirectory.canonicalFile
             if (directory.parentFile != root) return@withContext ModelAssetVerification.INVALID_ASSET
-            val modelFile = File(directory, "model.bin").canonicalFile
+            val requestedModelFile = File(directory, "model.bin")
+            if (java.nio.file.Files.isSymbolicLink(requestedModelFile.toPath())) {
+                return@withContext ModelAssetVerification.INVALID_ASSET
+            }
+            val modelFile = requestedModelFile.canonicalFile
             if (modelFile.parentFile != directory) return@withContext ModelAssetVerification.INVALID_ASSET
             if (!modelFile.isFile) return@withContext ModelAssetVerification.MISSING
             if (modelFile.length() != metadata.sizeBytes) return@withContext ModelAssetVerification.SIZE_MISMATCH
@@ -66,16 +75,23 @@ class ModelAssetCatalog(private val modelsDirectory: File) {
     fun delete(modelId: String): Boolean {
         if (!UUID_PATTERN.matches(modelId)) return false
         val root = modelsDirectory.canonicalFile
-        val target = File(root, modelId).canonicalFile
+        val requestedTarget = File(root, modelId)
+        if (java.nio.file.Files.isSymbolicLink(requestedTarget.toPath())) return false
+        val target = requestedTarget.canonicalFile
         if (target.parentFile != root || !target.isDirectory) return false
         return target.deleteRecursively()
     }
 
     private fun readMetadata(directory: File): ModelAssetMetadata? {
         return try {
+            if (java.nio.file.Files.isSymbolicLink(directory.toPath())) return null
             val canonicalDirectory = directory.canonicalFile
-            val metadataFile = File(canonicalDirectory, "metadata.properties").canonicalFile
-            val modelFile = File(canonicalDirectory, "model.bin").canonicalFile
+            val requestedMetadataFile = File(canonicalDirectory, "metadata.properties")
+            val requestedModelFile = File(canonicalDirectory, "model.bin")
+            if (java.nio.file.Files.isSymbolicLink(requestedMetadataFile.toPath()) ||
+                java.nio.file.Files.isSymbolicLink(requestedModelFile.toPath())) return null
+            val metadataFile = requestedMetadataFile.canonicalFile
+            val modelFile = requestedModelFile.canonicalFile
             if (metadataFile.parentFile != canonicalDirectory || modelFile.parentFile != canonicalDirectory) return null
             if (!metadataFile.isFile || !modelFile.isFile) return null
             val properties = Properties()
