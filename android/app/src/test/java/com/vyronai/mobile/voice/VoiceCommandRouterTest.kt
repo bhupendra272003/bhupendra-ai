@@ -44,6 +44,23 @@ class VoiceCommandRouterTest {
         assertNull(VoiceCommandRouter.parse("search YouTube for " + "x".repeat(121)))
     }
 
+    @Test fun parsesGoogleWebSearchAndPreservesQueryText() {
+        assertEquals(
+            VoiceCommand.SearchWeb("latest Android privacy settings"),
+            VoiceCommandRouter.parse("Search Google for latest Android privacy settings")
+        )
+        assertEquals(
+            VoiceCommand.SearchWeb("Power BI DAX interview questions"),
+            VoiceCommandRouter.parse("find on the web for Power BI DAX interview questions")
+        )
+        assertEquals(
+            VoiceCommand.SearchWeb("Udaipur weather tomorrow"),
+            VoiceCommandRouter.parse("search online for Udaipur weather tomorrow")
+        )
+        assertNull(VoiceCommandRouter.parse("search Google for"))
+        assertNull(VoiceCommandRouter.parse("search Google for " + "x".repeat(121)))
+    }
+
     @Test fun parsesWhatsAppDraftWithoutLosingMessageCapitalization() {
         assertEquals(
             VoiceCommand.DraftWhatsAppMessage("919876543210", "Hello Rahul, I'll reach by 6 PM!"),
