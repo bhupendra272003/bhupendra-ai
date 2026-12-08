@@ -108,7 +108,7 @@ class ModelAssetCatalogTest {
         }
     }
 
-    @Test fun ignoresModelPayloadSymlinkEscapingAssetFolder() {
+    @Test fun ignoresModelPayloadSymlinkEscapingAssetFolder() = runTest {
         val root = Files.createTempDirectory("vyron-catalog-file-symlink-root")
         val outside = Files.createTempDirectory("vyron-catalog-file-symlink-outside")
         try {
@@ -125,7 +125,17 @@ class ModelAssetCatalogTest {
                 setProperty("installed_at_epoch_millis", "1")
             }
             Files.newOutputStream(folder.resolve("metadata.properties")).use { properties.store(it, null) }
-            assertTrue(ModelAssetCatalog(root.toFile()).listInstalled().isEmpty())
+            val catalog = ModelAssetCatalog(root.toFile())
+            assertTrue(catalog.listInstalled().isEmpty())
+            val metadata = ModelAssetMetadata(
+                id = id,
+                displayName = "external payload",
+                sizeBytes = bytes.size.toLong(),
+                sha256 = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(bytes).joinToString("") { "%02x".format(it) },
+                installedAtEpochMillis = 1L,
+            )
+            assertEquals(ModelAssetVerification.INVALID_ASSET, catalog.verify(metadata))
         } finally {
             root.toFile().deleteRecursively()
             outside.toFile().deleteRecursively()
