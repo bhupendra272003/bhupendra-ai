@@ -132,4 +132,33 @@ class ModelAssetCatalogTest {
         }
     }
 
+
+    @Test fun refusesInternalSymlinkAliasesForListingVerificationAndDeletion() = runTest {
+        val root = Files.createTempDirectory("vyron-catalog-internal-alias").toFile()
+        try {
+            val bytes = "real model directory".toByteArray()
+            val importedResult = ModelAssetStore(root, 1024, 0)
+                .import(ByteArrayInputStream(bytes), "real.gguf", bytes.size.toLong())
+            assertTrue(importedResult is ModelImportResult.Imported)
+            val metadata = (importedResult as ModelImportResult.Imported).metadata
+            val aliasId = "00000000-0000-0000-0000-000000000003"
+            Files.createSymbolicLink(
+                root.toPath().resolve(aliasId),
+                root.toPath().resolve(metadata.id),
+            )
+
+            val catalog = ModelAssetCatalog(root)
+            assertEquals(listOf(metadata), catalog.listInstalled())
+            assertEquals(
+                ModelAssetVerification.INVALID_ASSET,
+                catalog.verify(metadata.copy(id = aliasId)),
+            )
+            assertFalse(catalog.delete(aliasId))
+            assertTrue(importedResult.modelFile.isFile)
+            assertTrue(File(root, metadata.id).isDirectory)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }
