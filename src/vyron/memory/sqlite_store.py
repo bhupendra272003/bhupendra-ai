@@ -22,6 +22,8 @@ class SQLiteMemoryStore:
             )
 
     def recent_messages(self, conversation_id: str, limit: int = 12) -> list[dict]:
+        if not 1 <= limit <= 200:
+            raise ValueError("limit must be between 1 and 200")
         with sqlite3.connect(self.db_path) as connection:
             connection.row_factory = sqlite3.Row
             rows = connection.execute(
@@ -34,6 +36,8 @@ class SQLiteMemoryStore:
     def search_messages(
         self, query: str, conversation_id: str | None = None, limit: int = 20
     ) -> list[dict]:
+        if not 1 <= limit <= 200:
+            raise ValueError("limit must be between 1 and 200")
         terms = re.findall(r"\w+", query)
         if not terms:
             return []
@@ -44,7 +48,7 @@ class SQLiteMemoryStore:
             "WHERE messages_fts MATCH ?"
         )
         params: list[object] = [match_query]
-        if conversation_id:
+        if conversation_id is not None:
             sql += " AND m.conversation_id=?"
             params.append(conversation_id)
         sql += " ORDER BY m.id DESC LIMIT ?"
