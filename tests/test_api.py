@@ -72,6 +72,27 @@ def test_diagnostics_reports_missing_local_model_and_storage(tmp_path: Path, mon
     assert payload["storage"]["workspace"]["exists"] is True
 
 
+def test_diagnostics_distinguishes_reachable_service_from_missing_models(tmp_path: Path, monkeypatch) -> None:
+    data_dir = tmp_path / "private-data"
+    monkeypatch.setattr(app_module.settings, "data_dir", data_dir)
+    monkeypatch.setattr(app_module.settings, "ollama_model", "not-installed:latest")
+    monkeypatch.setattr(app_module.settings, "ollama_vision_model", "also-not-installed:latest")
+    app_module.init_database(data_dir / "vyron.db")
+    (data_dir / "workspace").mkdir()
+    monkeypatch.setattr(
+        app_module, "inspect_ollama",
+        lambda url, timeout=3.0: {
+            "ok": True, "version": "0.5.0", "models": ["llama3.2:3b"], "error": "",
+        },
+    )
+    with TestClient(app) as client:
+        payload = client.get("/api/v1/diagnostics").json()
+    assert payload["ollama"]["status"] == "ready"
+    assert payload["ollama"]["chat_model_status"] == "missing"
+    assert payload["vision"]["status"] == "missing"
+    assert payload["ollama"]["installed_models"] == ["llama3.2:3b"]
+
+
 def test_provider_status_reports_actual_local_and_cloud_availability(monkeypatch) -> None:
     monkeypatch.setattr(app_module.settings, "cloud_enabled", False)
     monkeypatch.setattr(app_module, "inspect_ollama", lambda *args, **kwargs: {"ok": False})
