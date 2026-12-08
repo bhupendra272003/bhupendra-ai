@@ -13,6 +13,7 @@ from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from vyron.agents.models import StepResult, WorkflowApproval, WorkflowPlan
+from vyron.agents.traces import SQLiteWorkflowTraceStore, WorkflowEvent
 from vyron.config.settings import get_settings
 from vyron.desktop.onboarding import inspect_ollama
 from vyron.integrations.bridge import router as bridge_router
@@ -94,6 +95,12 @@ def recent_messages(db_path: Path, conversation_id: str, limit: int = 12) -> lis
 def search_messages(db_path: Path, query: str, conversation_id: str | None,
                     limit: int) -> list[dict]:
     return SQLiteMemoryStore(db_path).search_messages(query, conversation_id, limit)
+
+
+def record_workflow_event(db_path: Path, workflow_id: str, event_type: str,
+                          step_id: str | None = None, detail: str = "") -> None:
+    SQLiteWorkflowTraceStore(db_path).append(WorkflowEvent(
+        workflow_id=workflow_id, event_type=event_type, step_id=step_id, detail=detail))
 
 
 def audit_tool(db_path: Path, tool_name: str, path: str | None,
@@ -329,6 +336,7 @@ async def create_agent_workflow(plan: WorkflowPlan) -> dict[str, object]:
             "INSERT INTO workflow_steps (workflow_id, step_id, agent, status) VALUES (?, ?, ?, ?)",
             [(workflow_id, step.id, step.agent, "pending") for step in plan.steps],
         )
+    record_workflow_event(db_path, workflow_id, "created", detail="Workflow submitted for approval.")
     return {"workflow_id": workflow_id, "status": "awaiting_approval",
             "approval_required": True, "plan": plan.model_dump()}
 
@@ -348,6 +356,20 @@ async def get_agent_workflow(workflow_id: str) -> dict[str, object]:
     return {"workflow": dict(workflow), "steps": [dict(step) for step in steps]}
 
 
+@app.get("/api/v1/agents/workflows/{workflow_id}/events")
+async def get_agent_workflow_events(
+    workflow_id: str, limit: int = Query(default=100, ge=1, le=500)
+) -> dict[str, object]:
+    db_path = settings.data_dir / "vyron.db"
+    with sqlite3.connect(db_path) as connection:
+        exists = connection.execute("SELECT 1 FROM workflows WHERE id=?", (workflow_id,)).fetchone()
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Workflow not found.")
+    events = SQLiteWorkflowTraceStore(db_path).list_for_workflow(workflow_id, limit)
+    return {"workflow_id": workflow_id, "count": len(events),
+            "events": [event.model_dump(mode="json") for event in events]}
+
+
 @app.post("/api/v1/agents/workflows/{workflow_id}/approve")
 async def approve_agent_workflow(workflow_id: str,
                                  request: WorkflowApproval) -> dict[str, object]:
@@ -364,6 +386,7 @@ async def approve_agent_workflow(workflow_id: str,
         connection.execute(
             "UPDATE workflows SET status='approved', updated_at=CURRENT_TIMESTAMP WHERE id=?",
             (workflow_id,))
+    record_workflow_event(db_path, workflow_id, "approved", detail="User approved the workflow plan.")
     return {"workflow_id": workflow_id, "status": "approved",
             "message": "Workflow approved. Specialist handoffs remain manually supervised."}
 
@@ -411,6 +434,8 @@ async def run_agent_step(workflow_id: str, step_id: str,
         connection.execute(
             "UPDATE workflows SET status='running', updated_at=CURRENT_TIMESTAMP WHERE id=?",
             (workflow_id,))
+    record_workflow_event(db_path, workflow_id, "step_started", step_id,
+                          "Local specialist step started.")
     prior_work = "\\n\\n".join(
         f"Completed prerequisite {key}:\\n{value}" for key, value in completed.items()
         if key in step["depends_on"])
@@ -443,6 +468,8 @@ async def run_agent_step(workflow_id: str, step_id: str,
             connection.execute(
                 "UPDATE workflows SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
                 ("completed" if remaining == 0 else "approved", workflow_id))
+        record_workflow_event(db_path, workflow_id, "step_failed", step_id,
+                              "Local provider failed; step returned to pending for retry.")
         raise HTTPException(status_code=502, detail=f"Local agent provider error: {exc}") from exc
     with sqlite3.connect(db_path) as connection:
         connection.execute(
@@ -456,6 +483,8 @@ async def run_agent_step(workflow_id: str, step_id: str,
         connection.execute(
             "UPDATE workflows SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
             (workflow_status, workflow_id))
+    record_workflow_event(db_path, workflow_id, "step_completed", step_id,
+                          "Local specialist result persisted.")
     return {"workflow_id": workflow_id, "step_id": step_id, "agent": step["agent"],
             "step_status": "completed", "workflow_status": workflow_status,
             "result": result}
@@ -495,6 +524,8 @@ async def complete_agent_step(workflow_id: str, step_id: str,
         connection.execute(
             "UPDATE workflows SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
             (new_status, workflow_id))
+    record_workflow_event(db_path, workflow_id, "step_completed", step_id,
+                          "Manually supplied step result persisted.")
     return {"workflow_id": workflow_id, "step_id": step_id,
             "step_status": "completed", "workflow_status": new_status}
 
