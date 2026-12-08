@@ -4,7 +4,6 @@ import re
 import sqlite3
 from pathlib import Path
 
-from vyron.memory.contracts import ConversationMemory
 
 
 class SQLiteMemoryStore:
