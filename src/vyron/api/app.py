@@ -20,7 +20,7 @@ from vyron.memory import ConversationMemory, SQLiteMemoryStore
 from vyron.providers.contracts import ImageAnalysisProvider, TextGenerationProvider
 from vyron.providers.ollama import OllamaProvider
 from vyron.providers.openai_responses import OpenAIResponsesProvider
-from vyron.tools import TOOL_CATALOG, ToolExecutionError, execute_tool
+from vyron.tools import TOOL_CATALOG, ToolExecutionError, execute_tool, get_tool_policy
 
 settings = get_settings()
 
@@ -269,12 +269,14 @@ async def list_tools() -> dict[str, object]:
 
 @app.post("/api/v1/tools/{tool_name}/execute")
 async def run_tool(tool_name: str, request: ToolExecutionRequest) -> dict[str, object]:
-    if tool_name not in TOOL_CATALOG:
-        raise HTTPException(status_code=404, detail="Unknown VYRON tool.")
+    try:
+        policy = get_tool_policy(tool_name)
+    except ToolExecutionError as exc:
+        raise HTTPException(status_code=404, detail="Unknown VYRON tool.") from exc
     db_path = settings.data_dir / "vyron.db"
     path = request.arguments.get("path")
     safe_path = path if isinstance(path, str) else None
-    if not request.approved:
+    if policy.approval_required and not request.approved:
         audit_tool(db_path, tool_name, safe_path, "denied", "Explicit approval was not supplied.")
         raise HTTPException(status_code=403, detail="Approval required. Review this exact action and approve it.")
     try:
