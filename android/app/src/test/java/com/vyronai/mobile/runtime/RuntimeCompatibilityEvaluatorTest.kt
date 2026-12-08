@@ -93,6 +93,18 @@ class RuntimeCompatibilityEvaluatorTest {
         assertTrue(result.compatible)
     }
 
+    @Test
+    fun treatsTrailingZeroVersionComponentsAsEquivalent() {
+        val result = RuntimeCompatibilityEvaluator.evaluate(
+            manifest.copy(minimumRuntimeVersion = "1.10.0"),
+            RuntimeDescriptor("vyron-cpu", "1.10", setOf("gguf")),
+            device,
+        )
+
+        assertTrue(result.compatible)
+        assertTrue(result.issues.isEmpty())
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsNonNumericManifestVersion() {
         manifest.copy(minimumRuntimeVersion = "1.2-beta")
