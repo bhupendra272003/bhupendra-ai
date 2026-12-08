@@ -1,0 +1,110 @@
+package com.vyronai.mobile.voice
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class VoiceCommandRouterTest {
+    @Test fun parsesSafeSystemActions() {
+        assertEquals(VoiceCommand.OpenSettings, VoiceCommandRouter.parse("open settings"))
+        assertEquals(VoiceCommand.OpenWifiSettings, VoiceCommandRouter.parse("open Wi-Fi settings"))
+        assertEquals(VoiceCommand.OpenBluetoothSettings, VoiceCommandRouter.parse("turn on bluetooth"))
+        assertEquals(VoiceCommand.OpenCamera, VoiceCommandRouter.parse("take a photo"))
+    }
+
+    @Test fun parsesInstalledAppLaunchRequests() {
+        assertEquals(VoiceCommand.OpenApp("youtube"), VoiceCommandRouter.parse("open YouTube"))
+        assertEquals(VoiceCommand.OpenApp("cricfy"), VoiceCommandRouter.parse("start Cricfy"))
+        assertEquals(VoiceCommand.OpenApp("instagram"), VoiceCommandRouter.parse("launch Instagram"))
+        assertEquals(VoiceCommand.OpenApp("whatsapp"), VoiceCommandRouter.parse("open WhatsApp Messenger"))
+        assertEquals(VoiceCommand.OpenApp("instagram"), VoiceCommandRouter.parse("open insta"))
+        assertEquals(VoiceCommand.OpenApp("linkedin"), VoiceCommandRouter.parse("open LinkedIn jobs"))
+        assertEquals(VoiceCommand.OpenApp("linkedin"), VoiceCommandRouter.parse("open LinkedIn job search"))
+        assertEquals(VoiceCommand.OpenApp("linkedin"), VoiceCommandRouter.parse("find jobs on LinkedIn"))
+        assertNull(VoiceCommandRouter.parse("open Instagram and go to messages"))
+    }
+
+    @Test fun parsesOnlyExplicitInstagramReelsNavigation() {
+        assertEquals(VoiceCommand.OpenInstagramReels, VoiceCommandRouter.parse("open Instagram Reels"))
+        assertEquals(VoiceCommand.OpenInstagramReels, VoiceCommandRouter.parse("open Instagram and go to Reels"))
+        assertEquals(VoiceCommand.OpenInstagramReels, VoiceCommandRouter.parse("launch instagram reels"))
+        assertNull(VoiceCommandRouter.parse("open Instagram and send a message"))
+    }
+
+    @Test fun parsesYouTubeSearchAndPreservesQueryText() {
+        assertEquals(
+            VoiceCommand.SearchYouTube("Virat Kohli best innings 2026"),
+            VoiceCommandRouter.parse("Search YouTube for Virat Kohli best innings 2026")
+        )
+        assertEquals(
+            VoiceCommand.SearchYouTube("Power BI interview preparation"),
+            VoiceCommandRouter.parse("find on YouTube for Power BI interview preparation")
+        )
+        assertNull(VoiceCommandRouter.parse("search YouTube for"))
+        assertNull(VoiceCommandRouter.parse("search YouTube for " + "x".repeat(121)))
+    }
+
+    @Test fun parsesGoogleWebSearchAndPreservesQueryText() {
+        assertEquals(
+            VoiceCommand.SearchWeb("latest Android privacy settings"),
+            VoiceCommandRouter.parse("Search Google for latest Android privacy settings")
+        )
+        assertEquals(
+            VoiceCommand.SearchWeb("Power BI DAX interview questions"),
+            VoiceCommandRouter.parse("find on the web for Power BI DAX interview questions")
+        )
+        assertEquals(
+            VoiceCommand.SearchWeb("Udaipur weather tomorrow"),
+            VoiceCommandRouter.parse("search online for Udaipur weather tomorrow")
+        )
+        assertNull(VoiceCommandRouter.parse("search Google for"))
+        assertNull(VoiceCommandRouter.parse("search Google for " + "x".repeat(121)))
+    }
+
+    @Test fun parsesMapPlaceSearchAndPreservesDestination() {
+        assertEquals(
+            VoiceCommand.FindOnMap("City Palace, Udaipur"),
+            VoiceCommandRouter.parse("navigate to City Palace, Udaipur")
+        )
+        assertEquals(
+            VoiceCommand.FindOnMap("Railway Station Udaipur"),
+            VoiceCommandRouter.parse("take me to Railway Station Udaipur")
+        )
+        assertEquals(
+            VoiceCommand.FindOnMap("Fateh Sagar Lake"),
+            VoiceCommandRouter.parse("find on maps Fateh Sagar Lake")
+        )
+        assertNull(VoiceCommandRouter.parse("navigate to"))
+        assertNull(VoiceCommandRouter.parse("navigate to " + "x".repeat(121)))
+    }
+
+    @Test fun parsesWhatsAppDraftWithoutLosingMessageCapitalization() {
+        assertEquals(
+            VoiceCommand.DraftWhatsAppMessage("919876543210", "Hello Rahul, I'll reach by 6 PM!"),
+            VoiceCommandRouter.parse("Send WhatsApp message to +91 98765 43210 saying Hello Rahul, I'll reach by 6 PM!")
+        )
+        assertNull(VoiceCommandRouter.parse("send WhatsApp message to Rahul saying hello"))
+        assertNull(VoiceCommandRouter.parse("send WhatsApp message to +91 123 saying hello"))
+    }
+
+    @Test fun parsesTimersWithUnitConversionAndBounds() {
+        assertEquals(VoiceCommand.SetTimer(300), VoiceCommandRouter.parse("set timer for 5 minutes"))
+        assertEquals(VoiceCommand.SetTimer(90), VoiceCommandRouter.parse("timer for 90 seconds"))
+        assertEquals(VoiceCommand.SetTimer(3600), VoiceCommandRouter.parse("set timer for 1 hour"))
+        assertEquals(VoiceCommand.SetTimer(300), VoiceCommandRouter.parse("hey B-One set timer for 5 minutes"))
+        assertNull(VoiceCommandRouter.parse("set timer for 0 seconds"))
+        assertNull(VoiceCommandRouter.parse("set timer for 25 hours"))
+        assertNull(VoiceCommandRouter.parse("hey vyron set timer for 5 minutes"))
+    }
+
+    @Test fun dialCommandOnlyOpensDiallerWithDigits() {
+        assertEquals(VoiceCommand.DialNumber("9876543210"), VoiceCommandRouter.parse("call 98765 43210"))
+        assertNull(VoiceCommandRouter.parse("call emergency services"))
+        assertNull(VoiceCommandRouter.parse("call 123"))
+    }
+
+    @Test fun unknownOrAmbiguousCommandsStayInChat() {
+        assertNull(VoiceCommandRouter.parse("turn off all security"))
+        assertNull(VoiceCommandRouter.parse("send money to Rahul"))
+    }
+}

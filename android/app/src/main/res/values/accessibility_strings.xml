@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Optional B-ONE navigation for Instagram. Observes Instagram screens only and clicks the Reels tab only after you explicitly request it by voice.</string>
+</resources>

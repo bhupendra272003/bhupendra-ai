@@ -1,9 +1,17 @@
 package com.vyronai.mobile
 
 import android.os.Bundle
+import android.os.Build
+import android.Manifest
+import android.content.pm.PackageManager
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,11 +35,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vyronai.mobile.inference.InferenceProvider
 import com.vyronai.mobile.inference.InferenceResult
+import com.vyronai.mobile.inference.InferenceTurn
 import com.vyronai.mobile.inference.UnavailableInferenceProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -60,6 +71,11 @@ import com.vyronai.mobile.chat.LocalConversationStore
 import com.vyronai.mobile.chat.LocalChatMessage
 import com.vyronai.mobile.chat.LocalConversation
 import com.vyronai.mobile.chat.LocalMessageRole
+import com.vyronai.mobile.voice.OfflineVoiceModelStore
+import com.vyronai.mobile.voice.BOneWakeService
+import com.vyronai.mobile.voice.OfflineVoiceSession
+import com.vyronai.mobile.voice.OfflineSpeechOutput
+import com.vyronai.mobile.voice.VoiceCommandRouter
 
 private data class ChatMessage(val id: String, val text: String, val fromUser: Boolean, val createdAtEpochMs: Long)
 
@@ -131,6 +147,177 @@ private fun VyronMobileShell(
     var showDeleteAllConfirmation by remember { mutableStateOf(false) }
     var storageNotice by remember { mutableStateOf("Conversation history is stored only on this device.") }
     val scope = rememberCoroutineScope()
+    val voiceModelStore = remember(context) { OfflineVoiceModelStore(context) }
+    var voiceModelPath by remember { mutableStateOf(voiceModelStore.installedModelPath()) }
+    var voiceStatus by remember { mutableStateOf("Offline voice model not installed. Import a Vosk model ZIP to enable microphone input.") }
+    var voiceSession by remember { mutableStateOf<OfflineVoiceSession?>(null) }
+    var isWakeWordListening by remember { mutableStateOf(false) }
+    var pendingWakeWord by remember { mutableStateOf(false) }
+    var pendingBackgroundWake by remember { mutableStateOf(false) }
+    var backgroundWakeEnabled by remember {
+        mutableStateOf(context.getSharedPreferences("b_one_wake", android.content.Context.MODE_PRIVATE).getBoolean("enabled", false))
+    }
+    var speakReplies by remember { mutableStateOf(true) }
+    val speechOutput = remember(context) { OfflineSpeechOutput(context) { voiceStatus = it } }
+
+    fun startVoiceCapture(wakeWordMode: Boolean = false) {
+        val modelPath = voiceModelPath
+        if (modelPath == null) {
+            voiceStatus = "Import a Vosk offline language-model ZIP before using the microphone."
+            return
+        }
+        voiceSession?.close()
+        val session = OfflineVoiceSession(
+            modelPath = modelPath,
+            onStatus = { voiceStatus = it },
+            onPartial = { voiceStatus = "Listening: $it" },
+            onFinal = { text ->
+                val commandReply = VoiceCommandRouter.execute(context, text)
+                if (commandReply != null) {
+                    voiceStatus = commandReply
+                    if (speakReplies) speechOutput.speak(commandReply)
+                } else {
+                    draft = listOf(draft.trim(), text.trim()).filter { it.isNotBlank() }.joinToString(" ")
+                    voiceStatus = "Voice captured offline. Review the text, then tap Send."
+                }
+                voiceSession?.close()
+                voiceSession = null
+                isWakeWordListening = false
+            },
+            wakeWordMode = wakeWordMode,
+            onWakeWord = { commandAfterWake ->
+                voiceStatus = "B-One wake phrase detected."
+                val previousSession = voiceSession
+                voiceSession = null
+                isWakeWordListening = false
+                val continueAfterWake = {
+                    if (commandAfterWake.isNotBlank()) {
+                        val reply = VoiceCommandRouter.execute(context, commandAfterWake)
+                        if (reply != null) {
+                            voiceStatus = reply
+                            if (speakReplies) speechOutput.speak(reply)
+                        } else {
+                            draft = listOf(draft.trim(), commandAfterWake.trim())
+                                .filter { it.isNotBlank() }.joinToString(" ")
+                            voiceStatus = "Command captured. Review it and tap Send."
+                        }
+                    } else {
+                        voiceStatus = "Hey B-One detected. Say your command now."
+                        startVoiceCapture(false)
+                    }
+                }
+                if (previousSession != null) previousSession.closeThen(continueAfterWake)
+                else continueAfterWake()
+            }
+        )
+        isWakeWordListening = wakeWordMode
+        voiceSession = session
+        session.start()
+    }
+
+    fun startBackgroundWake() {
+        if (voiceModelPath == null) {
+            voiceStatus = "Import a Vosk offline voice model before enabling background B-One."
+            return
+        }
+        voiceSession?.close()
+        voiceSession = null
+        isWakeWordListening = false
+        try {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, BOneWakeService::class.java).setAction(BOneWakeService.ACTION_START)
+            )
+            backgroundWakeEnabled = true
+            voiceStatus = "Background B-One started. A persistent microphone notification will remain visible."
+        } catch (error: Exception) {
+            backgroundWakeEnabled = false
+            voiceStatus = "Background B-One could not start: ${error.message ?: "Android restriction"}"
+        }
+    }
+
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startBackgroundWake()
+        else voiceStatus = "Please allow notifications so the active microphone service stays visible."
+    }
+
+    val microphonePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            if (pendingBackgroundWake) {
+                pendingBackgroundWake = false
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else startBackgroundWake()
+            } else {
+                startVoiceCapture(pendingWakeWord)
+            }
+        } else {
+            pendingBackgroundWake = false
+            voiceStatus = "Microphone permission was denied. Voice listening remains off."
+        }
+    }
+
+    fun requestBackgroundWake() {
+        if (voiceModelPath == null) {
+            voiceStatus = "Import a Vosk offline voice model before enabling background B-One."
+            return
+        }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingBackgroundWake = true
+            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        startBackgroundWake()
+    }
+
+    fun requestVoiceCapture(wakeWordMode: Boolean) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startVoiceCapture(wakeWordMode)
+        } else {
+            pendingWakeWord = wakeWordMode
+            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    val voiceModelPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                voiceSession?.close()
+                voiceSession = null
+                isWakeWordListening = false
+                voiceStatus = "Importing offline voice model…"
+                try {
+                    voiceModelPath = voiceModelStore.importZip(uri)
+                    voiceStatus = "Offline voice model installed. Microphone input is ready."
+                } catch (error: Exception) {
+                    voiceStatus = "Voice model import failed: ${error.message ?: "invalid ZIP"}"
+                }
+            }
+        }
+    }
+    DisposableEffect(voiceSession) {
+        onDispose { voiceSession?.close() }
+    }
+    DisposableEffect(speechOutput) {
+        onDispose { speechOutput.close() }
+    }
+
+    // When a model is activated, seed its native conversation from the visible local chat.
+    LaunchedEffect(provider) {
+        provider.restoreConversation(messages.map { InferenceTurn(it.fromUser, it.text) })
+    }
 
     suspend fun refreshHistory() {
         history = store.readAll()
@@ -179,6 +366,7 @@ private fun VyronMobileShell(
                         createdAtEpochMs = it.createdAtEpochMs
                     )
                 })
+                provider.restoreConversation(messages.map { InferenceTurn(it.fromUser, it.text) })
                 storageNotice = "Your latest conversation was restored from this device."
             }
         } catch (_: Exception) {
@@ -202,9 +390,9 @@ private fun VyronMobileShell(
                         contentScale = ContentScale.Fit
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("VYRON AI", color = Color(0xFFF4F7FF), fontSize = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Text("A BCR GROUP PRODUCT", color = Color(0xFFD9B875), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                        Text("PRIVATE • OFFLINE-FIRST AI ASSISTANT", color = Color(0xFF8EA2C9), fontSize = 9.sp, letterSpacing = 1.sp)
+                        Text("BHUPENDRA'S AI", color = Color(0xFFF4F7FF), fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
+                        Text("B-ONE PERSONAL ASSISTANT", color = Color(0xFFD9B875), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                        Text("PRIVATE • OFFLINE-FIRST AI", color = Color(0xFF8EA2C9), fontSize = 9.sp, letterSpacing = 1.sp)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -212,6 +400,55 @@ private fun VyronMobileShell(
                     Button(onClick = onOpenDiagnostics, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Device") }
                     Button(onClick = onOpenAbout, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("About") }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        voiceModelPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+                    }) { Text("Import voice") }
+                    OutlinedButton(onClick = {
+                        speakReplies = !speakReplies
+                        voiceStatus = if (speakReplies) "Spoken replies enabled when an offline TTS voice is installed." else "Spoken replies disabled."
+                    }) { Text(if (speakReplies) "Voice replies ON" else "Voice replies OFF") }
+                    OutlinedButton(onClick = {
+                        if (voiceSession != null) {
+                            voiceSession?.close()
+                            voiceSession = null
+                            isWakeWordListening = false
+                            voiceStatus = "Microphone stopped."
+                        } else {
+                            requestVoiceCapture(false)
+                        }
+                    }) { Text(if (voiceSession == null) "🎙 Mic" else "Stop mic") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        if (voiceSession != null) {
+                            voiceSession?.close()
+                            voiceSession = null
+                            isWakeWordListening = false
+                            voiceStatus = "Wake listening stopped."
+                        } else {
+                            requestVoiceCapture(true)
+                        }
+                    }) { Text(if (isWakeWordListening) "Stop B-One" else "Hey B-One • app open") }
+                    OutlinedButton(onClick = {
+                        if (backgroundWakeEnabled) {
+                            context.startService(
+                                Intent(context, BOneWakeService::class.java).setAction(BOneWakeService.ACTION_STOP)
+                            )
+                            backgroundWakeEnabled = false
+                            voiceStatus = "Background B-One stopped."
+                        } else {
+                            requestBackgroundWake()
+                        }
+                    }) { Text(if (backgroundWakeEnabled) "Stop background B-One" else "Background B-One") }
+                }
+                Text(voiceStatus, color = Color(0xFF91A0BA), fontSize = 10.sp)
+                TextButton(onClick = {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse("https://alphacephei.com/vosk/models"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }) { Text("Get offline language model", color = Color(0xFFD9B875), fontSize = 11.sp) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { showHistory = !showHistory },
@@ -222,6 +459,7 @@ private fun VyronMobileShell(
                             conversationId = UUID.randomUUID().toString()
                             conversationCreatedAt = System.currentTimeMillis()
                             messages.clear()
+                            scope.launch { provider.restoreConversation(emptyList()) }
                             showHistory = false
                             storageNotice = "New conversation. It will be saved after your first message."
                         },
@@ -264,6 +502,7 @@ private fun VyronMobileShell(
                                                         messages.addAll(selected.messages.map {
                                                             ChatMessage(it.id, it.text, it.role == LocalMessageRole.USER, it.createdAtEpochMs)
                                                         })
+                                                        provider.restoreConversation(messages.map { InferenceTurn(it.fromUser, it.text) })
                                                         showHistory = false
                                                         storageNotice = "Conversation restored from this device."
                                                     } catch (_: Exception) {
@@ -284,6 +523,7 @@ private fun VyronMobileShell(
                                                         conversationId = UUID.randomUUID().toString()
                                                         conversationCreatedAt = System.currentTimeMillis()
                                                         messages.clear()
+                                                        provider.restoreConversation(emptyList())
                                                     }
                                                     storageNotice = "Conversation deleted from this device."
                                                 } catch (_: Exception) {
@@ -301,10 +541,10 @@ private fun VyronMobileShell(
 
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17233B)), shape = RoundedCornerShape(16.dp)) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("OFFLINE APP SHELL", color = Color(0xFF70D6B2), fontWeight = FontWeight.Bold)
+                    Text("ON-DEVICE AI STATUS", color = Color(0xFF70D6B2), fontWeight = FontWeight.Bold)
                     Text(
                         if (provider is com.vyronai.mobile.inference.LiteRtLmInferenceProvider)
-                            "Local LiteRT-LM provider activated. First response will attempt native model initialization. No network fallback."
+                            "Local LiteRT-LM provider selected. Native model initialization runs on-device; the first message retries if initialization failed. No network fallback."
                         else
                             "No inference model is active. Import a compatible model and manifest in Models. No network fallback.",
                         color = Color(0xFFD4DDF0),
@@ -317,7 +557,7 @@ private fun VyronMobileShell(
             if (messages.isEmpty()) {
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF18243A))) {
                     Text(
-                        "Welcome to VYRON AI. Start a conversation; your messages will be encrypted and saved on this device.",
+                        "Welcome to Bhupendra's AI. Start a conversation; your messages will be encrypted and saved on this device.",
                         modifier = Modifier.padding(14.dp),
                         color = Color(0xFFD4DDF0),
                         fontSize = 13.sp
@@ -379,6 +619,11 @@ private fun VyronMobileShell(
                                         "The local model could not start or generate a reply. Check that the model and manifest are compatible, then try again."
                                 }
                                 messages.add(ChatMessage(UUID.randomUUID().toString(), reply, false, System.currentTimeMillis()))
+                                if (speakReplies && result is InferenceResult.Success) {
+                                    if (!speechOutput.speak(reply)) {
+                                        voiceStatus = "No ready offline TTS voice. Install an offline voice in Android settings."
+                                    }
+                                }
                                 try {
                                     persistCurrentConversation()
                                 } catch (_: Exception) {
@@ -392,7 +637,7 @@ private fun VyronMobileShell(
                 ) { Text(if (isHistoryLoading) "Loading…" else if (isGenerating) "Working…" else "Send") }
             }
             Text(
-                "VYRON AI  •  A BCR GROUP PRODUCT  •  EARLY BUILD",
+                "BHUPENDRA'S AI  •  A BCR GROUP PRODUCT  •  EARLY BUILD",
                 modifier = Modifier.align(Alignment.CenterHorizontally),
                 color = Color(0xFF657493), fontSize = 10.sp, letterSpacing = 1.sp
             )
@@ -414,6 +659,7 @@ private fun VyronMobileShell(
                             messages.clear()
                             conversationId = UUID.randomUUID().toString()
                             conversationCreatedAt = System.currentTimeMillis()
+                            provider.restoreConversation(emptyList())
                             storageNotice = "All saved history and its encryption key were deleted."
                         } catch (_: Exception) {
                             storageNotice = "Could not fully delete local history."

@@ -50,6 +50,22 @@ class ModelRuntimeManifestTest {
     }
 
     @Test
+    fun acceptsUnspecifiedPublisherRamAndStorageRequirementsWithoutInventingLimits() {
+        val noPublishedLimits = valid
+            .replace("1073741824", "0")
+            .replace("536870912", "0")
+        val parsed = ModelRuntimeManifestParser.parse(noPublishedLimits, hash)
+            as ModelRuntimeManifestParseResult.Valid
+        val device = RuntimeDeviceProfile(30, "arm64-v8a", 0, 0)
+        val result = RuntimeCompatibilityEvaluator.evaluate(
+            device, parsed.manifest, ModelAssetVerification.VERIFIED
+        )
+        assertEquals(0L, parsed.manifest.requirements.minimumAvailableRamBytes)
+        assertEquals(0L, parsed.manifest.requirements.requiredFreeStorageBytes)
+        assertEquals(RuntimeCompatibilityStatus.PREFLIGHT_READY, result.status)
+    }
+
+    @Test
     fun evaluatorRequiresVerifiedModelBytesBeforePreflight() {
         val parsed = ModelRuntimeManifestParser.parse(valid, hash) as ModelRuntimeManifestParseResult.Valid
         val device = RuntimeDeviceProfile(30, "arm64-v8a", 2_000_000_000, 2_000_000_000)
