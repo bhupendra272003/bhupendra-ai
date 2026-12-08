@@ -80,7 +80,7 @@ object VoiceCommandRouter {
             VoiceCommand.OpenWifiSettings -> Intent(Settings.ACTION_WIFI_SETTINGS)
             VoiceCommand.OpenBluetoothSettings -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
             VoiceCommand.OpenCamera -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
-            is VoiceCommand.DialNumber -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:\${command.number}"))
+            is VoiceCommand.DialNumber -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:${command.number}"))
             is VoiceCommand.SetTimer -> Intent(AlarmClock.ACTION_SET_TIMER).apply {
                 putExtra(AlarmClock.EXTRA_LENGTH, command.seconds)
                 putExtra(AlarmClock.EXTRA_SKIP_UI, false)
@@ -99,7 +99,7 @@ object VoiceCommandRouter {
                 is VoiceCommand.DialNumber -> "Opening the dialler. Review the number before placing the call."
                 is VoiceCommand.SetTimer -> "Opening the clock app to set your timer."
                 VoiceCommand.OpenInstagramReels -> "Opening Instagram Reels."
-                is VoiceCommand.OpenApp -> "Opening \${command.appName}."
+                is VoiceCommand.OpenApp -> "Opening ${command.appName}."
             }
         } catch (_: Exception) { "I couldn't open that feature on this phone." }
     }
@@ -120,7 +120,7 @@ object VoiceCommandRouter {
         val launchIntent = context.packageManager.getLaunchIntentForPackage(activity.packageName) ?: return "I found $requestedName, but Android did not provide a launch action."
         return try {
             context.startActivity(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            "Opening \${activity.loadLabel(context.packageManager)}."
+            "Opening ${activity.loadLabel(context.packageManager)}."
         } catch (_: Exception) { "Android couldn't open $requestedName." }
     }
 
