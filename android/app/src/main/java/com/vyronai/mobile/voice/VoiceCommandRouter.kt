@@ -2,10 +2,10 @@ package com.vyronai.mobile.voice
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
-import android.net.Uri
 
 sealed class VoiceCommand {
     object OpenSettings : VoiceCommand()
@@ -13,6 +13,7 @@ sealed class VoiceCommand {
     object OpenBluetoothSettings : VoiceCommand()
     object OpenCamera : VoiceCommand()
     object OpenInstagramReels : VoiceCommand()
+    data class DraftWhatsAppMessage(val phoneNumber: String, val message: String) : VoiceCommand()
     data class OpenApp(val appName: String) : VoiceCommand()
     data class DialNumber(val number: String) : VoiceCommand()
     data class SetTimer(val seconds: Int) : VoiceCommand()
@@ -23,18 +24,45 @@ object VoiceCommandRouter {
         """^(?:hey\s+(?:b[\s-]*one|bee\s+one)[, ]*)?(?:set )?timer for (\d{1,5}) (second|seconds|sec|minute|minutes|min|hour|hours)$""",
         RegexOption.IGNORE_CASE
     )
+    private val whatsappDraftPattern = Regex(
+        """^(?:send )?(?:a )?whatsapp message to ([+0-9() .-]{7,24}) saying (.{1,500})$""",
+        RegexOption.IGNORE_CASE
+    )
     private val dialPattern = Regex("""^(?:please )?(?:call|dial) ([+0-9() .-]{5,24})$""", RegexOption.IGNORE_CASE)
     private val openAppPattern = Regex("""^(?:open|launch|start) ([a-z0-9][a-z0-9 ._+-]{0,39})$""", RegexOption.IGNORE_CASE)
-    private val supportedAppNames = setOf("youtube", "cricfy", "instagram", "whatsapp", "linkedin", "chrome", "gmail", "googlemaps", "maps", "spotify", "facebook", "telegram", "x", "twitter", "reddit")
+    private val supportedAppNames = setOf(
+        "youtube", "cricfy", "instagram", "whatsapp", "linkedin",
+        "chrome", "gmail", "googlemaps", "maps", "spotify",
+        "facebook", "telegram", "x", "twitter", "reddit"
+    )
 
     fun parse(raw: String): VoiceCommand? {
-        val text = raw.trim().lowercase().replace(Regex("""[.!?]+$"""), "").replace(Regex("""\s+"""), " ").trim()
+        // Preserve original message casing and punctuation for WhatsApp drafts.
+        val preservedInput = raw.trim().replace(Regex("""\s+"""), " ")
+        val whatsappDraft = whatsappDraftPattern.matchEntire(preservedInput)
+        if (whatsappDraft != null) {
+            val phone = whatsappDraft.groupValues[1].filter { it.isDigit() }
+            val message = whatsappDraft.groupValues[2].trim()
+            return if (phone.length in 7..15 && message.isNotBlank()) {
+                VoiceCommand.DraftWhatsAppMessage(phone, message)
+            } else {
+                null
+            }
+        }
+
+        val text = raw.trim().lowercase()
+            .replace(Regex("""[.!?]+$"""), "")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+
         return when (text) {
             "open settings", "open phone settings", "settings" -> VoiceCommand.OpenSettings
-            "open wifi settings", "open wi-fi settings", "turn on wifi", "turn on wi-fi" -> VoiceCommand.OpenWifiSettings
+            "open wifi settings", "open wi-fi settings", "turn on wifi", "turn on wi-fi" ->
+                VoiceCommand.OpenWifiSettings
             "open bluetooth settings", "turn on bluetooth" -> VoiceCommand.OpenBluetoothSettings
             "open camera", "launch camera", "take a photo" -> VoiceCommand.OpenCamera
-            "open instagram reels", "open instagram and go to reels", "launch instagram reels", "start instagram reels" -> VoiceCommand.OpenInstagramReels
+            "open instagram reels", "open instagram and go to reels",
+            "launch instagram reels", "start instagram reels" -> VoiceCommand.OpenInstagramReels
             else -> {
                 val timer = timerPattern.matchEntire(text)
                 if (timer != null) {
@@ -53,10 +81,12 @@ object VoiceCommandRouter {
                         val number = dial.groupValues[1].filter { it.isDigit() }
                         if (number.length in 5..15) return VoiceCommand.DialNumber(number)
                     }
-                    val app = openAppPattern.matchEntire(text)?.groupValues?.get(1)?.trim() ?: return null
+                    val app = openAppPattern.matchEntire(text)?.groupValues?.get(1)?.trim()
+                        ?: return null
                     val normalized = normalizeAppName(app)
-                    if (normalized in setOf("settings", "wifisettings", "bluetoothsettings", "camera")) null
-                    else {
+                    if (normalized in setOf("settings", "wifisettings", "bluetoothsettings", "camera")) {
+                        null
+                    } else {
                         val canonical = when (normalized) {
                             "ig", "insta" -> "instagram"
                             "whatsappmessenger" -> "whatsapp"
@@ -73,22 +103,30 @@ object VoiceCommandRouter {
 
     fun execute(context: Context, raw: String): String? {
         val command = parse(raw) ?: return null
-        if (command == VoiceCommand.OpenInstagramReels) return AccessibilityCommandBridge.openInstagramReels(context)
+        if (command == VoiceCommand.OpenInstagramReels) {
+            return AccessibilityCommandBridge.openInstagramReels(context)
+        }
+        if (command is VoiceCommand.DraftWhatsAppMessage) {
+            return openWhatsAppDraft(context, command)
+        }
         if (command is VoiceCommand.OpenApp) return openInstalledApp(context, command.appName)
+
         val intent = when (command) {
             VoiceCommand.OpenSettings -> Intent(Settings.ACTION_SETTINGS)
             VoiceCommand.OpenWifiSettings -> Intent(Settings.ACTION_WIFI_SETTINGS)
             VoiceCommand.OpenBluetoothSettings -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
             VoiceCommand.OpenCamera -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
-            is VoiceCommand.DialNumber -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:${command.number}"))
+            is VoiceCommand.DialNumber -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + command.number))
             is VoiceCommand.SetTimer -> Intent(AlarmClock.ACTION_SET_TIMER).apply {
                 putExtra(AlarmClock.EXTRA_LENGTH, command.seconds)
                 putExtra(AlarmClock.EXTRA_SKIP_UI, false)
                 putExtra(AlarmClock.EXTRA_MESSAGE, "B-ONE timer")
             }
             VoiceCommand.OpenInstagramReels -> return AccessibilityCommandBridge.openInstagramReels(context)
+            is VoiceCommand.DraftWhatsAppMessage -> return openWhatsAppDraft(context, command)
             is VoiceCommand.OpenApp -> return openInstalledApp(context, command.appName)
         }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
         return try {
             context.startActivity(intent)
             when (command) {
@@ -99,9 +137,24 @@ object VoiceCommandRouter {
                 is VoiceCommand.DialNumber -> "Opening the dialler. Review the number before placing the call."
                 is VoiceCommand.SetTimer -> "Opening the clock app to set your timer."
                 VoiceCommand.OpenInstagramReels -> "Opening Instagram Reels."
-                is VoiceCommand.OpenApp -> "Opening ${command.appName}."
+                is VoiceCommand.DraftWhatsAppMessage -> "Opening WhatsApp with a draft. Review it and tap Send yourself."
+                is VoiceCommand.OpenApp -> "Opening " + command.appName + "."
             }
-        } catch (_: Exception) { "I couldn't open that feature on this phone." }
+        } catch (_: Exception) {
+            "I couldn't open that feature on this phone."
+        }
+    }
+
+    private fun openWhatsAppDraft(context: Context, command: VoiceCommand.DraftWhatsAppMessage): String {
+        val uri = Uri.parse(
+            "https://wa.me/" + command.phoneNumber + "?text=" + Uri.encode(command.message)
+        )
+        return try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening WhatsApp with your message drafted. Review it and tap Send yourself."
+        } catch (_: Exception) {
+            "I couldn't open a WhatsApp chat for that number. No message was sent."
+        }
     }
 
     private fun openInstalledApp(context: Context, requestedName: String): String {
@@ -109,20 +162,32 @@ object VoiceCommandRouter {
         val activities = try {
             @Suppress("DEPRECATION")
             context.packageManager.queryIntentActivities(launcherIntent, 0)
-        } catch (_: Exception) { emptyList() }
+        } catch (_: Exception) {
+            emptyList()
+        }
         val uniqueActivities = activities.distinctBy { it.activityInfo.packageName }
         val requested = normalizeAppName(requestedName)
-        val exact = uniqueActivities.filter { normalizeAppName(it.loadLabel(context.packageManager).toString()) == requested }
-        val candidates = if (exact.isNotEmpty()) exact else uniqueActivities.filter { normalizeAppName(it.loadLabel(context.packageManager).toString()).startsWith(requested) }
+        val exact = uniqueActivities.filter {
+            normalizeAppName(it.loadLabel(context.packageManager).toString()) == requested
+        }
+        val candidates = if (exact.isNotEmpty()) exact else uniqueActivities.filter {
+            normalizeAppName(it.loadLabel(context.packageManager).toString()).startsWith(requested)
+        }
         if (candidates.isEmpty()) return "I couldn't find an installed app named $requestedName."
-        if (candidates.size > 1) return "I found more than one app matching $requestedName. Please say its full app name."
+        if (candidates.size > 1) {
+            return "I found more than one app matching $requestedName. Please say its full app name."
+        }
         val activity = candidates.first().activityInfo
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(activity.packageName) ?: return "I found $requestedName, but Android did not provide a launch action."
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(activity.packageName)
+            ?: return "I found $requestedName, but Android did not provide a launch action."
         return try {
             context.startActivity(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            "Opening ${activity.loadLabel(context.packageManager)}."
-        } catch (_: Exception) { "Android couldn't open $requestedName." }
+            "Opening " + activity.loadLabel(context.packageManager) + "."
+        } catch (_: Exception) {
+            "Android couldn't open $requestedName."
+        }
     }
 
-    private fun normalizeAppName(value: String): String = value.lowercase().filter { it.isLetterOrDigit() }
+    private fun normalizeAppName(value: String): String =
+        value.lowercase().filter { it.isLetterOrDigit() }
 }
