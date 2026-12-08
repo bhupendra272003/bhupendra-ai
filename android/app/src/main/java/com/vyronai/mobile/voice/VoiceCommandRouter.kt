@@ -17,6 +17,9 @@ sealed class VoiceCommand {
     object OpenCamera : VoiceCommand()
     object CheckBatteryStatus : VoiceCommand()
     object CheckStorageStatus : VoiceCommand()
+    object CheckCurrentTime : VoiceCommand()
+    object CheckCurrentDate : VoiceCommand()
+    object CheckCurrentDay : VoiceCommand()
     object OpenInstagramReels : VoiceCommand()
     data class DraftWhatsAppMessage(val phoneNumber: String, val message: String) : VoiceCommand()
     data class SearchYouTube(val query: String) : VoiceCommand()
@@ -129,6 +132,12 @@ object VoiceCommandRouter {
             "storage status", "check storage", "check my storage", "how much storage is left",
             "how much free storage do i have", "check phone storage", "check internal storage" ->
                 VoiceCommand.CheckStorageStatus
+            "what time is it", "tell me the time", "current time", "what is the time" ->
+                VoiceCommand.CheckCurrentTime
+            "what is today's date", "what is the date today", "today's date", "current date" ->
+                VoiceCommand.CheckCurrentDate
+            "what day is it", "what day is today", "which day is it", "today's day" ->
+                VoiceCommand.CheckCurrentDay
             "open instagram reels", "open instagram and go to reels",
             "launch instagram reels", "start instagram reels" -> VoiceCommand.OpenInstagramReels
             // This opens LinkedIn only; the user remains in control of job search and applications.
@@ -186,6 +195,9 @@ object VoiceCommandRouter {
         if (command is VoiceCommand.AdjustMediaVolume) return adjustMediaVolume(context, command.action)
         if (command == VoiceCommand.CheckBatteryStatus) return checkBatteryStatus(context)
         if (command == VoiceCommand.CheckStorageStatus) return checkStorageStatus(context)
+        if (command == VoiceCommand.CheckCurrentTime) return currentTime()
+        if (command == VoiceCommand.CheckCurrentDate) return currentDate()
+        if (command == VoiceCommand.CheckCurrentDay) return currentDay()
         if (command is VoiceCommand.OpenApp) return openInstalledApp(context, command.appName)
 
         val intent = when (command) {
@@ -195,6 +207,9 @@ object VoiceCommandRouter {
             VoiceCommand.OpenCamera -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
             VoiceCommand.CheckBatteryStatus -> return checkBatteryStatus(context)
             VoiceCommand.CheckStorageStatus -> return checkStorageStatus(context)
+            VoiceCommand.CheckCurrentTime -> return currentTime()
+            VoiceCommand.CheckCurrentDate -> return currentDate()
+            VoiceCommand.CheckCurrentDay -> return currentDay()
             is VoiceCommand.DialNumber -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + command.number))
             is VoiceCommand.SetAlarm -> Intent(AlarmClock.ACTION_SET_ALARM).apply {
                 putExtra(AlarmClock.EXTRA_HOUR, command.hour)
@@ -225,6 +240,9 @@ object VoiceCommandRouter {
                 VoiceCommand.OpenCamera -> "Opening camera."
                 VoiceCommand.CheckBatteryStatus -> "Checking battery status."
                 VoiceCommand.CheckStorageStatus -> "Checking internal storage."
+                VoiceCommand.CheckCurrentTime -> "The current time is " + currentTime() + "."
+                VoiceCommand.CheckCurrentDate -> "Today's date is " + currentDate() + "."
+                VoiceCommand.CheckCurrentDay -> "Today is " + currentDay() + "."
                 is VoiceCommand.DialNumber -> "Opening the dialler. Review the number before placing the call."
                 is VoiceCommand.SetTimer -> "Opening the clock app to set your timer."
                 is VoiceCommand.SetAlarm -> "Opening the clock app to review and save your alarm."
@@ -244,6 +262,15 @@ object VoiceCommandRouter {
 
 
 
+
+    private fun currentTime(): String =
+        java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date())
+
+    private fun currentDate(): String =
+        java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+
+    private fun currentDay(): String =
+        java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(java.util.Date())
 
     private fun checkStorageStatus(context: Context): String {
         return try {
