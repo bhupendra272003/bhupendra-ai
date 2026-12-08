@@ -31,6 +31,19 @@ class VoiceCommandRouterTest {
         assertNull(VoiceCommandRouter.parse("open Instagram and send a message"))
     }
 
+    @Test fun parsesYouTubeSearchAndPreservesQueryText() {
+        assertEquals(
+            VoiceCommand.SearchYouTube("Virat Kohli best innings 2026"),
+            VoiceCommandRouter.parse("Search YouTube for Virat Kohli best innings 2026")
+        )
+        assertEquals(
+            VoiceCommand.SearchYouTube("Power BI interview preparation"),
+            VoiceCommandRouter.parse("find on YouTube for Power BI interview preparation")
+        )
+        assertNull(VoiceCommandRouter.parse("search YouTube for"))
+        assertNull(VoiceCommandRouter.parse("search YouTube for " + "x".repeat(121)))
+    }
+
     @Test fun parsesWhatsAppDraftWithoutLosingMessageCapitalization() {
         assertEquals(
             VoiceCommand.DraftWhatsAppMessage("919876543210", "Hello Rahul, I'll reach by 6 PM!"),
