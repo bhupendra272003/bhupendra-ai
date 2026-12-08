@@ -487,3 +487,60 @@ def test_bridge_client_registration_validates_name(tmp_path: Path, monkeypatch) 
             headers={"Authorization": "Bearer " + app_module.settings.bridge_token},
         )
     assert response.status_code == 422
+
+
+def test_workflow_event_api_records_supervised_lifecycle(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+    with TestClient(app) as client:
+        created = client.post("/api/v1/agents/workflows", json=_sample_plan())
+        workflow_id = created.json()["workflow_id"]
+        initial = client.get(f"/api/v1/agents/workflows/{workflow_id}/events")
+        approved = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/approve", json={"approved": True}
+        )
+        completed = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/research/complete",
+            json={"result": "Evidence collected."},
+        )
+        events = client.get(f"/api/v1/agents/workflows/{workflow_id}/events")
+        missing = client.get("/api/v1/agents/workflows/not-a-workflow/events")
+
+    assert initial.status_code == 200
+    assert [event["event_type"] for event in initial.json()["events"]] == ["created"]
+    assert approved.status_code == 200
+    assert completed.status_code == 200
+    assert events.status_code == 200
+    assert [event["event_type"] for event in events.json()["events"]] == [
+        "created", "approved", "step_completed"
+    ]
+    assert events.json()["events"][-1]["step_id"] == "research"
+    assert missing.status_code == 404
+
+
+def test_workflow_event_api_records_local_agent_failure_and_retry_state(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+
+    class BrokenOllama:
+        def __init__(self, base_url: str, model: str) -> None:
+            pass
+
+        async def chat(self, message: str) -> str:
+            raise RuntimeError("local model unavailable")
+
+    monkeypatch.setattr(app_module, "OllamaProvider", BrokenOllama)
+    with TestClient(app) as client:
+        created = client.post("/api/v1/agents/workflows", json=_sample_plan())
+        workflow_id = created.json()["workflow_id"]
+        client.post(f"/api/v1/agents/workflows/{workflow_id}/approve",
+                    json={"approved": True})
+        failed = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/research/run", json={}
+        )
+        events = client.get(f"/api/v1/agents/workflows/{workflow_id}/events")
+
+    assert failed.status_code == 502
+    assert [event["event_type"] for event in events.json()["events"]] == [
+        "created", "approved", "step_started", "step_failed"
+    ]
