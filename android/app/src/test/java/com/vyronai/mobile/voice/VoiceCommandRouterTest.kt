@@ -24,6 +24,18 @@ class VoiceCommandRouterTest {
         assertNull(VoiceCommandRouter.parse("open Instagram and go to messages"))
     }
 
+    @Test fun parsesEssentialEverydayAppLaunchRequests() {
+        assertEquals(VoiceCommand.OpenApp("calculator"), VoiceCommandRouter.parse("open calculator"))
+        assertEquals(VoiceCommand.OpenApp("calendar"), VoiceCommandRouter.parse("open calendar"))
+        assertEquals(VoiceCommand.OpenApp("clock"), VoiceCommandRouter.parse("open clock"))
+        assertEquals(VoiceCommand.OpenApp("files"), VoiceCommandRouter.parse("open files"))
+        assertEquals(VoiceCommand.OpenApp("contacts"), VoiceCommandRouter.parse("open contacts"))
+        assertEquals(VoiceCommand.OpenApp("calculator"), VoiceCommandRouter.parse("open calc"))
+        assertEquals(VoiceCommand.OpenApp("calendar"), VoiceCommandRouter.parse("open Google Calendar"))
+        assertEquals(VoiceCommand.OpenApp("files"), VoiceCommandRouter.parse("open file manager"))
+        assertNull(VoiceCommandRouter.parse("delete files"))
+    }
+
     @Test fun parsesOnlyExplicitInstagramReelsNavigation() {
         assertEquals(VoiceCommand.OpenInstagramReels, VoiceCommandRouter.parse("open Instagram Reels"))
         assertEquals(VoiceCommand.OpenInstagramReels, VoiceCommandRouter.parse("open Instagram and go to Reels"))
