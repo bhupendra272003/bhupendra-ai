@@ -15,6 +15,7 @@ sealed class VoiceCommand {
     object OpenWifiSettings : VoiceCommand()
     object OpenBluetoothSettings : VoiceCommand()
     object OpenCamera : VoiceCommand()
+    object CheckBatteryStatus : VoiceCommand()
     object OpenInstagramReels : VoiceCommand()
     data class DraftWhatsAppMessage(val phoneNumber: String, val message: String) : VoiceCommand()
     data class SearchYouTube(val query: String) : VoiceCommand()
@@ -102,6 +103,9 @@ object VoiceCommandRouter {
                 VoiceCommand.OpenWifiSettings
             "open bluetooth settings", "turn on bluetooth" -> VoiceCommand.OpenBluetoothSettings
             "open camera", "launch camera", "take a photo" -> VoiceCommand.OpenCamera
+            "battery status", "check battery", "check my battery", "what is my battery level",
+            "what is my battery percentage", "how much battery is left", "how much battery do i have" ->
+                VoiceCommand.CheckBatteryStatus
             "open instagram reels", "open instagram and go to reels",
             "launch instagram reels", "start instagram reels" -> VoiceCommand.OpenInstagramReels
             // This opens LinkedIn only; the user remains in control of job search and applications.
@@ -157,6 +161,7 @@ object VoiceCommandRouter {
         if (command is VoiceCommand.SearchWeb) return searchWeb(context, command.query)
         if (command is VoiceCommand.FindOnMap) return findOnMap(context, command.place)
         if (command is VoiceCommand.AdjustMediaVolume) return adjustMediaVolume(context, command.action)
+        if (command == VoiceCommand.CheckBatteryStatus) return checkBatteryStatus(context)
         if (command is VoiceCommand.OpenApp) return openInstalledApp(context, command.appName)
 
         val intent = when (command) {
@@ -164,6 +169,7 @@ object VoiceCommandRouter {
             VoiceCommand.OpenWifiSettings -> Intent(Settings.ACTION_WIFI_SETTINGS)
             VoiceCommand.OpenBluetoothSettings -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
             VoiceCommand.OpenCamera -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+            VoiceCommand.CheckBatteryStatus -> return checkBatteryStatus(context)
             is VoiceCommand.DialNumber -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + command.number))
             is VoiceCommand.SetTimer -> Intent(AlarmClock.ACTION_SET_TIMER).apply {
                 putExtra(AlarmClock.EXTRA_LENGTH, command.seconds)
@@ -186,6 +192,7 @@ object VoiceCommandRouter {
                 VoiceCommand.OpenWifiSettings -> "Opening Wi-Fi settings. You can confirm the change there."
                 VoiceCommand.OpenBluetoothSettings -> "Opening Bluetooth settings. You can confirm the change there."
                 VoiceCommand.OpenCamera -> "Opening camera."
+                VoiceCommand.CheckBatteryStatus -> "Checking battery status."
                 is VoiceCommand.DialNumber -> "Opening the dialler. Review the number before placing the call."
                 is VoiceCommand.SetTimer -> "Opening the clock app to set your timer."
                 VoiceCommand.OpenInstagramReels -> "Opening Instagram Reels."
@@ -202,6 +209,29 @@ object VoiceCommandRouter {
     }
 
 
+
+
+    private fun checkBatteryStatus(context: Context): String {
+        return try {
+            val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+            val batteryIntent = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val reportedCapacity = batteryManager.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            val level = if (reportedCapacity in 0..100) {
+                reportedCapacity
+            } else {
+                val rawLevel = batteryIntent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val scale = batteryIntent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
+                if (rawLevel >= 0 && scale > 0) (rawLevel * 100) / scale else -1
+            }
+            if (level !in 0..100) return "I couldn't read the battery level on this phone."
+            val status = batteryIntent?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == android.os.BatteryManager.BATTERY_STATUS_FULL
+            "Your battery is at $level percent. " + if (charging) "The phone is charging." else "The phone is not charging."
+        } catch (_: Exception) {
+            "I couldn't read the battery status on this phone."
+        }
+    }
 
     private fun adjustMediaVolume(context: Context, action: MediaVolumeAction): String {
         return try {
