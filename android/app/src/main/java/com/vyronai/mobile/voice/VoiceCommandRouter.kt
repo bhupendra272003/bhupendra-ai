@@ -58,7 +58,8 @@ object VoiceCommandRouter {
     private val supportedAppNames = setOf(
         "youtube", "cricfy", "instagram", "whatsapp", "linkedin",
         "chrome", "gmail", "googlemaps", "maps", "spotify",
-        "facebook", "telegram", "x", "twitter", "reddit"
+        "facebook", "telegram", "x", "twitter", "reddit",
+        "calculator", "calendar", "clock", "files", "contacts"
     )
 
     fun parse(raw: String): VoiceCommand? {
@@ -172,6 +173,10 @@ object VoiceCommandRouter {
                             "whatsappmessenger" -> "whatsapp"
                             "googlemaps" -> "maps"
                             "twitter" -> "x"
+                            "calc" -> "calculator"
+                            "googlecalendar" -> "calendar"
+                            "filemanager", "myfiles" -> "files"
+                            "phonebook" -> "contacts"
                             else -> normalized
                         }
                         if (canonical !in supportedAppNames) null else VoiceCommand.OpenApp(canonical)
