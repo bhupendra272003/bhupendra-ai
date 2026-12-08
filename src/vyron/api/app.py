@@ -246,7 +246,8 @@ async def analyze_image(request: VisionRequest) -> dict[str, str]:
 
 @app.get("/api/v1/providers")
 async def providers() -> dict[str, object]:
-    return {"local": {"name": "ollama", "available": True, "default": True},
+    ollama = inspect_ollama(settings.ollama_base_url, timeout=3.0)
+    return {"local": {"name": "ollama", "available": bool(ollama.get("ok")), "default": True},
             "cloud": {"name": "openai",
                       "enabled": settings.cloud_enabled and bool(settings.openai_api_key),
                       "requires_per_request_consent": True}}
