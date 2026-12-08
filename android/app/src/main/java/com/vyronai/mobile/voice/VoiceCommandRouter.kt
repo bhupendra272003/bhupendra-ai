@@ -21,7 +21,7 @@ sealed class VoiceCommand {
 
 object VoiceCommandRouter {
     private val timerPattern = Regex(
-        """^(?:hey\s+(?:b[\s-]*one|bee\s+one)[, ]*)?(?:set )?timer for (\d{1,5}) (second|seconds|sec|minute|minutes|min|hour|hours)$""",
+        """^(?:hey\\s+(?:b[\\s-]*one|bee\\s+one)[, ]*)?(?:set )?timer for (\\d{1,5}) (second|seconds|sec|minute|minutes|min|hour|hours)$""",
         RegexOption.IGNORE_CASE
     )
     private val whatsappDraftPattern = Regex(
@@ -38,7 +38,7 @@ object VoiceCommandRouter {
 
     fun parse(raw: String): VoiceCommand? {
         // Preserve original message casing and punctuation for WhatsApp drafts.
-        val preservedInput = raw.trim().replace(Regex("""\s+"""), " ")
+        val preservedInput = raw.trim().replace(Regex("""\\s+"""), " ")
         val whatsappDraft = whatsappDraftPattern.matchEntire(preservedInput)
         if (whatsappDraft != null) {
             val phone = whatsappDraft.groupValues[1].filter { it.isDigit() }
@@ -52,7 +52,7 @@ object VoiceCommandRouter {
 
         val text = raw.trim().lowercase()
             .replace(Regex("""[.!?]+$"""), "")
-            .replace(Regex("""\s+"""), " ")
+            .replace(Regex("""\\s+"""), " ")
             .trim()
 
         return when (text) {
@@ -63,6 +63,9 @@ object VoiceCommandRouter {
             "open camera", "launch camera", "take a photo" -> VoiceCommand.OpenCamera
             "open instagram reels", "open instagram and go to reels",
             "launch instagram reels", "start instagram reels" -> VoiceCommand.OpenInstagramReels
+            // This opens LinkedIn only; the user remains in control of job search and applications.
+            "open linkedin jobs", "open linkedin job search", "launch linkedin jobs",
+            "find jobs on linkedin", "search jobs on linkedin" -> VoiceCommand.OpenApp("linkedin")
             else -> {
                 val timer = timerPattern.matchEntire(text)
                 if (timer != null) {
