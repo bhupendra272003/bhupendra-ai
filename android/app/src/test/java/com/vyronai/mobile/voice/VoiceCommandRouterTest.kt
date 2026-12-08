@@ -74,6 +74,18 @@ class VoiceCommandRouterTest {
             VoiceCommand.FindOnMap("Fateh Sagar Lake"),
             VoiceCommandRouter.parse("find on maps Fateh Sagar Lake")
         )
+        assertEquals(
+            VoiceCommand.FindOnMap("Sajjangarh Monsoon Palace"),
+            VoiceCommandRouter.parse("search Google Maps for Sajjangarh Monsoon Palace")
+        )
+        assertEquals(
+            VoiceCommand.FindOnMap("City Palace Udaipur"),
+            VoiceCommandRouter.parse("show me City Palace Udaipur on the map")
+        )
+        assertEquals(
+            VoiceCommand.FindOnMap("Railway Station Udaipur"),
+            VoiceCommandRouter.parse("search maps for Railway Station Udaipur")
+        )
         assertNull(VoiceCommandRouter.parse("navigate to"))
         assertNull(VoiceCommandRouter.parse("navigate to " + "x".repeat(121)))
     }
