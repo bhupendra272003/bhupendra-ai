@@ -61,7 +61,7 @@ object VoiceCommandRouter {
         RegexOption.IGNORE_CASE
     )
     private val calendarEventPattern = Regex(
-        """^(?:please )?(?:create|add) (?:a )?(?:calendar )?event (.{1,100}) on (\\d{4}-\\d{2}-\\d{2}) at (\\d{2}:\\d{2}) for (\\d{1,4}) minutes$""",
+        """^(?:please )?(?:create|add) (?:a )?(?:calendar )?event (.{1,100}) on (\d{4}-\d{2}-\d{2}) at (\d{2}:\d{2}) for (\d{1,4}) minutes$""",
         RegexOption.IGNORE_CASE
     )
     private val dialPattern = Regex("""^(?:please )?(?:call|dial) ([+0-9() .-]{5,24})$""", RegexOption.IGNORE_CASE)
@@ -270,6 +270,7 @@ object VoiceCommandRouter {
             VoiceCommand.OpenInstagramReels -> return AccessibilityCommandBridge.openInstagramReels(context)
             is VoiceCommand.DraftWhatsAppMessage -> return openWhatsAppDraft(context, command)
             is VoiceCommand.ShareText -> return shareText(context, command.text)
+            is VoiceCommand.CreateCalendarEvent -> return createCalendarEvent(context, command)
             is VoiceCommand.SearchYouTube -> return searchYouTube(context, command.query)
             is VoiceCommand.SearchWeb -> return searchWeb(context, command.query)
             is VoiceCommand.FindOnMap -> return findOnMap(context, command.place)
@@ -294,6 +295,8 @@ object VoiceCommandRouter {
                 is VoiceCommand.SetAlarm -> "Opening the clock app to review and save your alarm."
                 VoiceCommand.OpenInstagramReels -> "Opening Instagram Reels."
                 is VoiceCommand.DraftWhatsAppMessage -> "Opening WhatsApp with a draft. Review it and tap Send yourself."
+                is VoiceCommand.ShareText -> "Opening the Android share sheet. Choose an app and confirm sharing yourself."
+                is VoiceCommand.CreateCalendarEvent -> "Opening Calendar to review and save your event."
                 is VoiceCommand.ShareText -> "Opening the Android share sheet. Choose an app and confirm sharing yourself."
                 is VoiceCommand.SearchYouTube -> "Opening YouTube search results. Choose a video yourself."
                 is VoiceCommand.SearchWeb -> "Opening Google search results in your browser."
