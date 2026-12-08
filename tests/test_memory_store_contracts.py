@@ -57,3 +57,15 @@ def test_fts_index_tracks_message_updates_and_deletes(tmp_path) -> None:
         connection.execute("DELETE FROM messages WHERE id=?", (message_id,))
 
     assert memory.search_messages("newkeyword") == []
+
+
+def test_sqlite_memory_search_supports_unicode_terms(tmp_path) -> None:
+    db_path = tmp_path / "vyron.db"
+    init_database(db_path)
+    memory = SQLiteMemoryStore(db_path)
+    memory.save_message("hindi-thread", "user", "उदयपुर रिपोर्ट और logistics dashboard")
+
+    results = memory.search_messages("उदयपुर", conversation_id="hindi-thread")
+
+    assert len(results) == 1
+    assert "उदयपुर" in results[0]["content"]
