@@ -79,7 +79,7 @@ class SQLiteWorkflowTraceStore:
                 SELECT event_id, workflow_id, event_type, step_id, detail, occurred_at
                 FROM workflow_events
                 WHERE workflow_id = ?
-                ORDER BY occurred_at ASC, rowid ASC
+                ORDER BY occurred_at DESC, rowid DESC
                 LIMIT ?
                 """,
                 (workflow_id, limit),
@@ -93,5 +93,5 @@ class SQLiteWorkflowTraceStore:
                 detail=row["detail"],
                 occurred_at=datetime.fromisoformat(row["occurred_at"]),
             )
-            for row in rows
+            for row in reversed(rows)
         ]
