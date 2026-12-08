@@ -11,7 +11,7 @@ Native Android companion built with Kotlin and Jetpack Compose. This module is a
 - User-selected model-file import into app-private storage, bounded by configured size/free-space limits.
 - SHA-256 integrity metadata and re-verification for imported model assets.
 - Installed-model inventory and user-initiated model deletion.
-- Device diagnostics and a runtime-readiness evaluator for Android API level, ABI, available RAM, and free storage.
+- Device diagnostics and a runtime-readiness evaluator for Android API level, ABI, available RAM, and free storage; invalid/negative measurements or model requirements are rejected instead of being treated as ready.
 - No bundled model binary and no automatic model download.
 
 ## Not implemented yet
