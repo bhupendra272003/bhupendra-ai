@@ -2,7 +2,6 @@ import base64
 import binascii
 import json
 import os
-import re
 import sqlite3
 import uuid
 from contextlib import asynccontextmanager
