@@ -34,7 +34,7 @@ class SQLiteMemoryStore:
     def search_messages(
         self, query: str, conversation_id: str | None = None, limit: int = 20
     ) -> list[dict]:
-        terms = re.findall(r"\\w+", query)
+        terms = re.findall(r"\w+", query)
         if not terms:
             return []
         match_query = " AND ".join(f'"{term}"' for term in terms)
