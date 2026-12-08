@@ -5,14 +5,28 @@ data class RuntimeDeviceProfile(
     val abi: String,
     val availableRamBytes: Long,
     val availableStorageBytes: Long
-)
+) {
+    init {
+        require(androidApiLevel >= 1) { "androidApiLevel must be positive" }
+        require(abi.isNotBlank()) { "abi must not be blank" }
+        require(availableRamBytes >= 0) { "availableRamBytes cannot be negative" }
+        require(availableStorageBytes >= 0) { "availableStorageBytes cannot be negative" }
+    }
+}
 
 data class RuntimeModelRequirements(
     val minimumAndroidApi: Int,
     val supportedAbis: Set<String>,
     val minimumAvailableRamBytes: Long,
     val requiredFreeStorageBytes: Long
-)
+) {
+    init {
+        require(minimumAndroidApi >= 1) { "minimumAndroidApi must be positive" }
+        require(supportedAbis.none { it.isBlank() }) { "supportedAbis cannot contain blank values" }
+        require(minimumAvailableRamBytes >= 0) { "minimumAvailableRamBytes cannot be negative" }
+        require(requiredFreeStorageBytes >= 0) { "requiredFreeStorageBytes cannot be negative" }
+    }
+}
 
 enum class RuntimeReadinessIssue {
     UNSUPPORTED_ANDROID_VERSION,
