@@ -18,6 +18,9 @@ class VoiceCommandRouterTest {
         assertEquals(VoiceCommand.OpenApp("instagram"), VoiceCommandRouter.parse("launch Instagram"))
         assertEquals(VoiceCommand.OpenApp("whatsapp"), VoiceCommandRouter.parse("open WhatsApp Messenger"))
         assertEquals(VoiceCommand.OpenApp("instagram"), VoiceCommandRouter.parse("open insta"))
+        assertEquals(VoiceCommand.OpenApp("linkedin"), VoiceCommandRouter.parse("open LinkedIn jobs"))
+        assertEquals(VoiceCommand.OpenApp("linkedin"), VoiceCommandRouter.parse("open LinkedIn job search"))
+        assertEquals(VoiceCommand.OpenApp("linkedin"), VoiceCommandRouter.parse("find jobs on LinkedIn"))
         assertNull(VoiceCommandRouter.parse("open Instagram and go to messages"))
     }
 
