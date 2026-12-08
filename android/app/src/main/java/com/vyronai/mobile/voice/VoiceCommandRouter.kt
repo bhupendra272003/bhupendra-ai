@@ -24,6 +24,7 @@ sealed class VoiceCommand {
     object OpenInstagramReels : VoiceCommand()
     data class DraftWhatsAppMessage(val phoneNumber: String, val message: String) : VoiceCommand()
     data class ShareText(val text: String) : VoiceCommand()
+    data class CreateCalendarEvent(val title: String, val startMillis: Long, val endMillis: Long) : VoiceCommand()
     data class SearchYouTube(val query: String) : VoiceCommand()
     data class SearchWeb(val query: String) : VoiceCommand()
     data class FindOnMap(val place: String) : VoiceCommand()
@@ -57,6 +58,10 @@ object VoiceCommandRouter {
     )
     private val shareTextPattern = Regex(
         """^(?:please )?share (?:this text|text|message)?\s*(.{1,500})$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val calendarEventPattern = Regex(
+        """^(?:please )?(?:create|add) (?:a )?(?:calendar )?event (.{1,100}) on (\d{4}-\d{2}-\d{2}) at (\d{2}:\d{2}) for (\d{1,4}) minutes$""",
         RegexOption.IGNORE_CASE
     )
     private val dialPattern = Regex("""^(?:please )?(?:call|dial) ([+0-9() .-]{5,24})$""", RegexOption.IGNORE_CASE)
@@ -118,6 +123,22 @@ object VoiceCommandRouter {
             return if (phone.length in 7..15 && message.isNotBlank()) {
                 VoiceCommand.DraftWhatsAppMessage(phone, message)
             } else {
+                null
+            }
+        }
+
+        val eventMatch = calendarEventPattern.matchEntire(preservedInput)
+        if (eventMatch != null) {
+            val title = eventMatch.groupValues[1].trim()
+            val durationMinutes = eventMatch.groupValues[4].toIntOrNull() ?: return null
+            if (title.isBlank() || durationMinutes !in 1..1440) return null
+            return try {
+                val date = java.time.LocalDate.parse(eventMatch.groupValues[2])
+                val time = java.time.LocalTime.parse(eventMatch.groupValues[3])
+                val start = java.time.LocalDateTime.of(date, time).atZone(java.time.ZoneId.systemDefault())
+                val end = start.plusMinutes(durationMinutes.toLong())
+                VoiceCommand.CreateCalendarEvent(title, start.toInstant().toEpochMilli(), end.toInstant().toEpochMilli())
+            } catch (_: java.time.DateTimeException) {
                 null
             }
         }
@@ -206,6 +227,8 @@ object VoiceCommandRouter {
         if (command == VoiceCommand.OpenInstagramReels) {
             return AccessibilityCommandBridge.openInstagramReels(context)
         }
+        if (command is VoiceCommand.CreateCalendarEvent) return createCalendarEvent(context, command)
+        if (command is VoiceCommand.ShareText) return shareText(context, command.text)
         if (command is VoiceCommand.DraftWhatsAppMessage) {
             return openWhatsAppDraft(context, command)
         }
@@ -247,6 +270,9 @@ object VoiceCommandRouter {
             VoiceCommand.OpenInstagramReels -> return AccessibilityCommandBridge.openInstagramReels(context)
             is VoiceCommand.DraftWhatsAppMessage -> return openWhatsAppDraft(context, command)
             is VoiceCommand.ShareText -> return shareText(context, command.text)
+            is VoiceCommand.CreateCalendarEvent -> return createCalendarEvent(context, command)
+            is VoiceCommand.ShareText -> return shareText(context, command.text)
+            is VoiceCommand.CreateCalendarEvent -> return createCalendarEvent(context, command)
             is VoiceCommand.SearchYouTube -> return searchYouTube(context, command.query)
             is VoiceCommand.SearchWeb -> return searchWeb(context, command.query)
             is VoiceCommand.FindOnMap -> return findOnMap(context, command.place)
@@ -272,6 +298,7 @@ object VoiceCommandRouter {
                 VoiceCommand.OpenInstagramReels -> "Opening Instagram Reels."
                 is VoiceCommand.DraftWhatsAppMessage -> "Opening WhatsApp with a draft. Review it and tap Send yourself."
                 is VoiceCommand.ShareText -> "Opening the Android share sheet. Choose an app and confirm sharing yourself."
+                is VoiceCommand.CreateCalendarEvent -> "Opening Calendar to review and save your event."
                 is VoiceCommand.SearchYouTube -> "Opening YouTube search results. Choose a video yourself."
                 is VoiceCommand.SearchWeb -> "Opening Google search results in your browser."
                 is VoiceCommand.FindOnMap -> "Showing the place on the map. Choose your route yourself."
@@ -401,6 +428,22 @@ object VoiceCommandRouter {
             "Opening YouTube search results. Choose a video yourself."
         } catch (_: Exception) {
             "I couldn't open YouTube search. No video was played."
+        }
+    }
+
+    private fun createCalendarEvent(context: Context, command: VoiceCommand.CreateCalendarEvent): String {
+        val intent = Intent(Intent.ACTION_INSERT).apply {
+            data = android.provider.CalendarContract.Events.CONTENT_URI
+            putExtra(android.provider.CalendarContract.Events.TITLE, command.title)
+            putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, command.startMillis)
+            putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, command.endMillis)
+            putExtra(android.provider.CalendarContract.Events.EVENT_TIMEZONE, java.util.TimeZone.getDefault().id)
+        }
+        return try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening Calendar to review and save your event."
+        } catch (_: Exception) {
+            "I couldn't open a calendar app. No event was created."
         }
     }
 
