@@ -29,7 +29,8 @@ object VoiceCommandRouter {
     )
     private val youtubeSearchPattern = Regex("""^(?:please )?(?:search|find) (?:on )?youtube for (.{1,120})$""", RegexOption.IGNORE_CASE)
     private val webSearchPattern = Regex("""^(?:please )?(?:search|find) (?:on )?(?:google|the web|online) for (.{1,120})$""", RegexOption.IGNORE_CASE)
-    private val mapSearchPattern = Regex("""^(?:please )?(?:navigate to|directions to|take me to|find on maps|show on map) (.{1,120})$""", RegexOption.IGNORE_CASE)
+    private val mapSearchPattern = Regex("""^(?:please )?(?:navigate to|directions to|take me to|find on maps|show on map|search (?:on )?(?:google )?maps for) (.{1,120})$""", RegexOption.IGNORE_CASE)
+    private val mapShowPattern = Regex("""^(?:please )?show me (.{1,120}) on (?:the )?map$""", RegexOption.IGNORE_CASE)
     private val whatsappDraftPattern = Regex(
         """^(?:send )?(?:a )?whatsapp message to ([+0-9() .-]{7,24}) saying (.{1,500})$""",
         RegexOption.IGNORE_CASE
@@ -46,8 +47,10 @@ object VoiceCommandRouter {
         // Preserve original message casing and punctuation for WhatsApp drafts.
         val preservedInput = raw.trim().replace(Regex("""\s+"""), " ")
         val mapSearch = mapSearchPattern.matchEntire(preservedInput)
-        if (mapSearch != null) {
-            val place = mapSearch.groupValues[1].trim()
+        val mapShow = mapShowPattern.matchEntire(preservedInput)
+        val mapPlace = mapSearch?.groupValues?.get(1) ?: mapShow?.groupValues?.get(1)
+        if (mapPlace != null) {
+            val place = mapPlace.trim()
             return if (place.isNotBlank()) VoiceCommand.FindOnMap(place) else null
         }
         val webSearch = webSearchPattern.matchEntire(preservedInput)
