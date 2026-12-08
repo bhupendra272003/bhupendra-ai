@@ -20,6 +20,7 @@ sealed class VoiceCommand {
     object CheckCurrentTime : VoiceCommand()
     object CheckCurrentDate : VoiceCommand()
     object CheckCurrentDay : VoiceCommand()
+    object CheckDeviceInfo : VoiceCommand()
     object OpenInstagramReels : VoiceCommand()
     data class DraftWhatsAppMessage(val phoneNumber: String, val message: String) : VoiceCommand()
     data class SearchYouTube(val query: String) : VoiceCommand()
@@ -139,6 +140,9 @@ object VoiceCommandRouter {
                 VoiceCommand.CheckCurrentDate
             "what day is it", "what day is today", "which day is it", "today's day" ->
                 VoiceCommand.CheckCurrentDay
+            "device info", "device information", "phone information", "what phone is this",
+            "which phone am i using", "what android version is this", "android version" ->
+                VoiceCommand.CheckDeviceInfo
             "open instagram reels", "open instagram and go to reels",
             "launch instagram reels", "start instagram reels" -> VoiceCommand.OpenInstagramReels
             // This opens LinkedIn only; the user remains in control of job search and applications.
@@ -203,6 +207,7 @@ object VoiceCommandRouter {
         if (command == VoiceCommand.CheckCurrentTime) return currentTime()
         if (command == VoiceCommand.CheckCurrentDate) return currentDate()
         if (command == VoiceCommand.CheckCurrentDay) return currentDay()
+        if (command == VoiceCommand.CheckDeviceInfo) return deviceInfo()
         if (command is VoiceCommand.OpenApp) return openInstalledApp(context, command.appName)
 
         val intent = when (command) {
@@ -215,6 +220,7 @@ object VoiceCommandRouter {
             VoiceCommand.CheckCurrentTime -> return currentTime()
             VoiceCommand.CheckCurrentDate -> return currentDate()
             VoiceCommand.CheckCurrentDay -> return currentDay()
+            VoiceCommand.CheckDeviceInfo -> return deviceInfo()
             is VoiceCommand.DialNumber -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + command.number))
             is VoiceCommand.SetAlarm -> Intent(AlarmClock.ACTION_SET_ALARM).apply {
                 putExtra(AlarmClock.EXTRA_HOUR, command.hour)
@@ -276,6 +282,18 @@ object VoiceCommandRouter {
 
     private fun currentDay(): String =
         java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(java.util.Date())
+
+    private fun deviceInfo(): String {
+        val manufacturer = android.os.Build.MANUFACTURER.orEmpty().trim()
+            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() }
+        val model = android.os.Build.MODEL.orEmpty().trim()
+        val androidVersion = android.os.Build.VERSION.RELEASE.orEmpty().trim()
+        val deviceName = listOf(manufacturer, model).filter { it.isNotBlank() }
+            .distinct().joinToString(" ")
+        val versionText = if (androidVersion.isNotBlank()) "Android version $androidVersion" else "Android version unavailable"
+        return if (deviceName.isNotBlank()) "This phone is $deviceName. $versionText."
+            else "Phone model unavailable. $versionText."
+    }
 
     private fun checkStorageStatus(context: Context): String {
         return try {
