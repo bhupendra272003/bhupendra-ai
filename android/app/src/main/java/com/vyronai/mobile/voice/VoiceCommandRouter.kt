@@ -271,6 +271,8 @@ object VoiceCommandRouter {
             is VoiceCommand.DraftWhatsAppMessage -> return openWhatsAppDraft(context, command)
             is VoiceCommand.ShareText -> return shareText(context, command.text)
             is VoiceCommand.CreateCalendarEvent -> return createCalendarEvent(context, command)
+            is VoiceCommand.ShareText -> return shareText(context, command.text)
+            is VoiceCommand.CreateCalendarEvent -> return createCalendarEvent(context, command)
             is VoiceCommand.SearchYouTube -> return searchYouTube(context, command.query)
             is VoiceCommand.SearchWeb -> return searchWeb(context, command.query)
             is VoiceCommand.FindOnMap -> return findOnMap(context, command.place)
