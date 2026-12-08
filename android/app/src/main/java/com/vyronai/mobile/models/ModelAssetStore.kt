@@ -71,7 +71,11 @@ class ModelAssetStore(
             if (!modelsDirectory.exists() && !modelsDirectory.mkdirs()) {
                 return@withContext ModelImportResult.Failed("Unable to create private model directory")
             }
-            val requiredBytes = (declaredSizeBytes ?: 0L) + minimumFreeBytes
+            val requiredBytes = try {
+                Math.addExact(declaredSizeBytes ?: 0L, minimumFreeBytes)
+            } catch (_: ArithmeticException) {
+                return@withContext ModelImportResult.Rejected(RejectionReason.INSUFFICIENT_STORAGE)
+            }
             if (modelsDirectory.usableSpace < requiredBytes) {
                 return@withContext ModelImportResult.Rejected(RejectionReason.INSUFFICIENT_STORAGE)
             }
@@ -94,11 +98,16 @@ class ModelAssetStore(
                         val count = stream.read(buffer)
                         if (count < 0) break
                         if (count == 0) continue
-                        copiedBytes += count
-                        if (copiedBytes > maximumModelBytes) {
+                        if (copiedBytes > maximumModelBytes - count.toLong()) {
                             return@withContext ModelImportResult.Rejected(RejectionReason.MODEL_TOO_LARGE)
                         }
-                        if (modelsDirectory.usableSpace < minimumFreeBytes + count) {
+                        copiedBytes += count
+                        val requiredReserve = try {
+                            Math.addExact(minimumFreeBytes, count.toLong())
+                        } catch (_: ArithmeticException) {
+                            return@withContext ModelImportResult.Rejected(RejectionReason.INSUFFICIENT_STORAGE)
+                        }
+                        if (modelsDirectory.usableSpace < requiredReserve) {
                             return@withContext ModelImportResult.Rejected(RejectionReason.INSUFFICIENT_STORAGE)
                         }
                         digest.update(buffer, 0, count)
