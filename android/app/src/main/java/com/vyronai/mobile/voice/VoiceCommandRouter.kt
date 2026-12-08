@@ -24,6 +24,11 @@ object VoiceCommandRouter {
     )
     private val dialPattern = Regex("""^(?:please )?(?:call|dial) ([+0-9() .-]{5,24})$""", RegexOption.IGNORE_CASE)
     private val openAppPattern = Regex("""^(?:open|launch|start) ([a-z0-9][a-z0-9 ._+-]{0,39})$""", RegexOption.IGNORE_CASE)
+    private val supportedAppNames = setOf(
+        "youtube", "cricfy", "instagram", "whatsapp", "linkedin",
+        "chrome", "gmail", "googlemaps", "maps", "spotify",
+        "facebook", "telegram", "x", "twitter", "reddit"
+    )
 
     fun parse(raw: String): VoiceCommand? {
         val text = raw.trim().lowercase()
@@ -63,9 +68,11 @@ object VoiceCommandRouter {
                         val canonical = when (normalized) {
                             "ig", "insta" -> "instagram"
                             "whatsappmessenger" -> "whatsapp"
+                            "googlemaps" -> "maps"
+                            "twitter" -> "x"
                             else -> normalized
                         }
-                        VoiceCommand.OpenApp(canonical)
+                        if (canonical !in supportedAppNames) null else VoiceCommand.OpenApp(canonical)
                     }
                 }
             }
