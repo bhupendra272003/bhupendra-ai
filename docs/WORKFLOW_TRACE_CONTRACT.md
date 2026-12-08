@@ -1,0 +1,24 @@
+# Workflow Trace Contract
+
+## Purpose
+
+Provide a small, local-first, append-only event record for supervised agent workflows. The contract makes lifecycle events inspectable without introducing autonomous execution or changing approval behavior.
+
+## Event vocabulary
+
+- `created`: workflow plan persisted and awaiting approval
+- `approved`: explicit user approval recorded
+- `step_started`: a specialist handoff began
+- `step_completed`: a step result was persisted
+- `step_failed`: a step failed and its state was reset or marked failed
+- `cancelled`: workflow cancellation was explicitly recorded
+
+Events carry a workflow ID, optional step ID, bounded human-readable detail, unique event ID, and UTC timestamp.
+
+## Storage and safety
+
+- Events are stored in a dedicated SQLite `workflow_events` table.
+- Writes are append-only through the store API; no update/delete operation is exposed.
+- Reads are scoped to one workflow and bounded to 1–500 events.
+- The trace store grants no tools, shell, filesystem, network, or cloud permissions.
+- This is a storage contract foundation; API lifecycle instrumentation and UI presentation remain follow-up work.
