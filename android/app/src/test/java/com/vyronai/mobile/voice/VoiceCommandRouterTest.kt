@@ -157,6 +157,15 @@ class VoiceCommandRouterTest {
         assertNull(VoiceCommandRouter.parse("change today's date"))
     }
 
+    @Test fun parsesOfflineDeviceInformationRequests() {
+        assertEquals(VoiceCommand.CheckDeviceInfo, VoiceCommandRouter.parse("device info"))
+        assertEquals(VoiceCommand.CheckDeviceInfo, VoiceCommandRouter.parse("phone information"))
+        assertEquals(VoiceCommand.CheckDeviceInfo, VoiceCommandRouter.parse("what phone is this"))
+        assertEquals(VoiceCommand.CheckDeviceInfo, VoiceCommandRouter.parse("which phone am I using"))
+        assertEquals(VoiceCommand.CheckDeviceInfo, VoiceCommandRouter.parse("android version"))
+        assertNull(VoiceCommandRouter.parse("change my android version"))
+    }
+
     @Test fun parsesAlarmRequestsWithTwelveAndTwentyFourHourTimes() {
         assertEquals(VoiceCommand.SetAlarm(6, 30), VoiceCommandRouter.parse("set alarm for 6:30 am"))
         assertEquals(VoiceCommand.SetAlarm(18, 5), VoiceCommandRouter.parse("wake me up at 6:05 pm"))
