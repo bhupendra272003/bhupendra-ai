@@ -17,6 +17,7 @@ from vyron.agents.models import StepResult, WorkflowApproval, WorkflowPlan
 from vyron.config.settings import get_settings
 from vyron.desktop.onboarding import inspect_ollama
 from vyron.integrations.bridge import router as bridge_router
+from vyron.providers.contracts import ImageAnalysisProvider, TextGenerationProvider
 from vyron.providers.ollama import OllamaProvider
 from vyron.providers.openai_responses import OpenAIResponsesProvider
 from vyron.tools import TOOL_CATALOG, ToolExecutionError, execute_tool
@@ -249,7 +250,7 @@ async def analyze_image(request: VisionRequest) -> dict[str, str]:
         raise HTTPException(status_code=400, detail="Image content does not match the declared PNG, JPEG, or WebP type.")
     if not settings.ollama_vision_model.strip():
         raise HTTPException(status_code=503, detail="Configure VYRON_OLLAMA_VISION_MODEL first.")
-    provider = OllamaProvider(settings.ollama_base_url, settings.ollama_vision_model)
+    provider: ImageAnalysisProvider = OllamaProvider(settings.ollama_base_url, settings.ollama_vision_model)
     try:
         analysis = await provider.analyze_image(request.prompt, request.image_base64)
     except (httpx.HTTPError, RuntimeError) as exc:
@@ -445,7 +446,7 @@ async def run_agent_step(workflow_id: str, step_id: str,
         "Return a useful result for this step. Be transparent about uncertainty."
     )
     try:
-        provider = OllamaProvider(settings.ollama_base_url, settings.ollama_model)
+        provider: TextGenerationProvider = OllamaProvider(settings.ollama_base_url, settings.ollama_model)
         result = await provider.chat(prompt)
     except (httpx.HTTPError, RuntimeError) as exc:
         with sqlite3.connect(db_path) as connection:
@@ -518,6 +519,7 @@ async def complete_agent_step(workflow_id: str, step_id: str,
 @app.post("/api/v1/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest) -> ChatResponse:
     db_path = settings.data_dir / "vyron.db"
+    provider: TextGenerationProvider
     if request.provider == "openai":
         if not request.cloud_consent:
             raise HTTPException(status_code=403, detail="Cloud consent is required for this request. No data was sent.")
