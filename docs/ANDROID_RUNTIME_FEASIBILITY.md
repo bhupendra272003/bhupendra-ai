@@ -64,7 +64,7 @@ This is a direction for a prototype, not a final runtime selection. Do not add a
 
 ## Implementation boundary for the next milestone
 
-The next code milestone should add a runtime-neutral provider contract and a fake provider test, not inference itself. A later isolated prototype can integrate the selected LiteRT-LM release behind that contract. Keep the app's current no-INTERNET-permission posture until a separately reviewed laptop-companion feature is ready.
+The runtime-neutral InferenceProvider contract already exists, and the shipped UnavailableInferenceProvider remains the safe default. The next code milestone is a coordinated, isolated Android toolchain compatibility experiment; only after it passes CI should a separate proof-of-concept integrate a pinned LiteRT-LM release behind the existing contract. Keep the app's current no-INTERNET-permission posture until a separately reviewed laptop-companion feature is ready.
 
 ## Updated compatibility and license review — 2026-12-09
 
