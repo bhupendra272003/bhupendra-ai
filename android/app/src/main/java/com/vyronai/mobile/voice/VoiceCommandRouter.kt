@@ -1,11 +1,14 @@
 package com.vyronai.mobile.voice
 
 import android.content.Context
+import android.media.AudioManager
 import android.content.Intent
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
+
+enum class MediaVolumeAction { UP, DOWN, MUTE, UNMUTE }
 
 sealed class VoiceCommand {
     object OpenSettings : VoiceCommand()
@@ -17,6 +20,7 @@ sealed class VoiceCommand {
     data class SearchYouTube(val query: String) : VoiceCommand()
     data class SearchWeb(val query: String) : VoiceCommand()
     data class FindOnMap(val place: String) : VoiceCommand()
+    data class AdjustMediaVolume(val action: MediaVolumeAction) : VoiceCommand()
     data class OpenApp(val appName: String) : VoiceCommand()
     data class DialNumber(val number: String) : VoiceCommand()
     data class SetTimer(val seconds: Int) : VoiceCommand()
@@ -31,6 +35,10 @@ object VoiceCommandRouter {
     private val webSearchPattern = Regex("""^(?:please )?(?:search|find) (?:on )?(?:google|the web|online) for (.{1,120})$""", RegexOption.IGNORE_CASE)
     private val mapSearchPattern = Regex("""^(?:please )?(?:navigate to|directions to|take me to|find on maps|show on map|search (?:on )?(?:google )?maps for) (.{1,120})$""", RegexOption.IGNORE_CASE)
     private val mapShowPattern = Regex("""^(?:please )?show me (.{1,120}) on (?:the )?map$""", RegexOption.IGNORE_CASE)
+    private val volumeUpPattern = Regex("""^(?:please )?(?:increase|raise|turn up) (?:the )?(?:media )?volume$""", RegexOption.IGNORE_CASE)
+    private val volumeDownPattern = Regex("""^(?:please )?(?:decrease|lower|turn down) (?:the )?(?:media )?volume$""", RegexOption.IGNORE_CASE)
+    private val volumeMutePattern = Regex("""^(?:please )?mute (?:the )?(?:media )?volume$""", RegexOption.IGNORE_CASE)
+    private val volumeUnmutePattern = Regex("""^(?:please )?unmute (?:the )?(?:media )?volume$""", RegexOption.IGNORE_CASE)
     private val whatsappDraftPattern = Regex(
         """^(?:send )?(?:a )?whatsapp message to ([+0-9() .-]{7,24}) saying (.{1,500})$""",
         RegexOption.IGNORE_CASE
@@ -46,6 +54,15 @@ object VoiceCommandRouter {
     fun parse(raw: String): VoiceCommand? {
         // Preserve original message casing and punctuation for WhatsApp drafts.
         val preservedInput = raw.trim().replace(Regex("""\s+"""), " ")
+        val volumeAction = when {
+            volumeUpPattern.matches(preservedInput) -> MediaVolumeAction.UP
+            volumeDownPattern.matches(preservedInput) -> MediaVolumeAction.DOWN
+            volumeMutePattern.matches(preservedInput) -> MediaVolumeAction.MUTE
+            volumeUnmutePattern.matches(preservedInput) -> MediaVolumeAction.UNMUTE
+            else -> null
+        }
+        if (volumeAction != null) return VoiceCommand.AdjustMediaVolume(volumeAction)
+
         val mapSearch = mapSearchPattern.matchEntire(preservedInput)
         val mapShow = mapShowPattern.matchEntire(preservedInput)
         val mapPlace = mapSearch?.groupValues?.get(1) ?: mapShow?.groupValues?.get(1)
@@ -139,6 +156,7 @@ object VoiceCommandRouter {
         if (command is VoiceCommand.SearchYouTube) return searchYouTube(context, command.query)
         if (command is VoiceCommand.SearchWeb) return searchWeb(context, command.query)
         if (command is VoiceCommand.FindOnMap) return findOnMap(context, command.place)
+        if (command is VoiceCommand.AdjustMediaVolume) return adjustMediaVolume(context, command.action)
         if (command is VoiceCommand.OpenApp) return openInstalledApp(context, command.appName)
 
         val intent = when (command) {
@@ -157,6 +175,7 @@ object VoiceCommandRouter {
             is VoiceCommand.SearchYouTube -> return searchYouTube(context, command.query)
             is VoiceCommand.SearchWeb -> return searchWeb(context, command.query)
             is VoiceCommand.FindOnMap -> return findOnMap(context, command.place)
+            is VoiceCommand.AdjustMediaVolume -> return adjustMediaVolume(context, command.action)
             is VoiceCommand.OpenApp -> return openInstalledApp(context, command.appName)
         }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
@@ -174,6 +193,7 @@ object VoiceCommandRouter {
                 is VoiceCommand.SearchYouTube -> "Opening YouTube search results. Choose a video yourself."
                 is VoiceCommand.SearchWeb -> "Opening Google search results in your browser."
                 is VoiceCommand.FindOnMap -> "Showing the place on the map. Choose your route yourself."
+                is VoiceCommand.AdjustMediaVolume -> "Adjusting media volume."
                 is VoiceCommand.OpenApp -> "Opening " + command.appName + "."
             }
         } catch (_: Exception) {
@@ -181,6 +201,32 @@ object VoiceCommandRouter {
         }
     }
 
+
+
+    private fun adjustMediaVolume(context: Context, action: MediaVolumeAction): String {
+        return try {
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val direction = when (action) {
+                MediaVolumeAction.UP -> AudioManager.ADJUST_RAISE
+                MediaVolumeAction.DOWN -> AudioManager.ADJUST_LOWER
+                MediaVolumeAction.MUTE -> AudioManager.ADJUST_MUTE
+                MediaVolumeAction.UNMUTE -> AudioManager.ADJUST_UNMUTE
+            }
+            audioManager.adjustStreamVolume(
+                AudioManager.STREAM_MUSIC,
+                direction,
+                AudioManager.FLAG_SHOW_UI
+            )
+            when (action) {
+                MediaVolumeAction.UP -> "Media volume increased."
+                MediaVolumeAction.DOWN -> "Media volume decreased."
+                MediaVolumeAction.MUTE -> "Media audio muted."
+                MediaVolumeAction.UNMUTE -> "Media audio unmuted."
+            }
+        } catch (_: Exception) {
+            "I couldn't adjust media volume on this phone."
+        }
+    }
 
     private fun findOnMap(context: Context, place: String): String {
         val uri = Uri.parse("geo:0,0?q=" + Uri.encode(place))
