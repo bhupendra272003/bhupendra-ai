@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import kotlinx.coroutines.CancellationException
 
 /** SAF adapter: copies a single user-selected document into app-private storage. */
 class AndroidModelImportRepository(
@@ -16,15 +17,21 @@ class AndroidModelImportRepository(
         uri: Uri,
         expectedSha256: String? = null,
     ): ModelImportResult {
-        val details = queryDocumentDetails(uri)
-        val input = resolver.openInputStream(uri)
-            ?: return ModelImportResult.Failed("Android could not open the selected document")
-        return store.import(
-            input = input,
-            sourceName = details.first,
-            declaredSizeBytes = details.second,
-            expectedSha256 = expectedSha256,
-        )
+        return try {
+            val details = queryDocumentDetails(uri)
+            val input = resolver.openInputStream(uri)
+                ?: return ModelImportResult.Failed("Android could not open the selected document")
+            store.import(
+                input = input,
+                sourceName = details.first,
+                declaredSizeBytes = details.second,
+                expectedSha256 = expectedSha256,
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            ModelImportResult.Failed(error.message ?: "Unable to read the selected document")
+        }
     }
 
     private fun queryDocumentDetails(uri: Uri): Pair<String, Long?> {
