@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.vyronai.mobile.models.*
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private const val MAX_MODEL_FILE_BYTES = 512L * 1024L * 1024L
@@ -109,15 +110,22 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
                                 onClick = {
                                     verifyingModelId = model.id
                                     scope.launch {
-                                        val verification = catalog.verify(model)
-                                        status = when (verification) {
-                                            ModelAssetVerification.VERIFIED -> "Integrity check passed for " + model.displayName + ". This confirms file bytes only, not model authenticity or runtime compatibility."
-                                            ModelAssetVerification.MISSING -> "Integrity check failed: model file is missing."
-                                            ModelAssetVerification.SIZE_MISMATCH -> "Integrity check failed: file size differs from recorded metadata."
-                                            ModelAssetVerification.HASH_MISMATCH -> "Integrity check failed: SHA-256 mismatch. Do not use this file."
-                                            ModelAssetVerification.INVALID_ASSET -> "Integrity check could not safely validate this asset."
+                                        try {
+                                            val verification = catalog.verify(model)
+                                            status = when (verification) {
+                                                ModelAssetVerification.VERIFIED -> "Integrity check passed for " + model.displayName + ". This confirms file bytes only, not model authenticity or runtime compatibility."
+                                                ModelAssetVerification.MISSING -> "Integrity check failed: model file is missing."
+                                                ModelAssetVerification.SIZE_MISMATCH -> "Integrity check failed: file size differs from recorded metadata."
+                                                ModelAssetVerification.HASH_MISMATCH -> "Integrity check failed: SHA-256 mismatch. Do not use this file."
+                                                ModelAssetVerification.INVALID_ASSET -> "Integrity check could not safely validate this asset."
+                                            }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            status = "Integrity check failed: " + (error.message ?: "Unexpected error")
+                                        } finally {
+                                            verifyingModelId = null
                                         }
-                                        verifyingModelId = null
                                     }
                                 }
                             ) { Text(if (verifyingModelId == model.id) "Verifying…" else "Verify integrity") }
