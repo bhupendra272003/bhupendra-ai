@@ -61,6 +61,14 @@ class VoiceCommandRouterTest {
         assertNull(VoiceCommandRouter.parse("search Google for " + "x".repeat(121)))
     }
 
+    @Test fun parsesBatteryStatusRequests() {
+        assertEquals(VoiceCommand.CheckBatteryStatus, VoiceCommandRouter.parse("battery status"))
+        assertEquals(VoiceCommand.CheckBatteryStatus, VoiceCommandRouter.parse("check my battery"))
+        assertEquals(VoiceCommand.CheckBatteryStatus, VoiceCommandRouter.parse("what is my battery level"))
+        assertEquals(VoiceCommand.CheckBatteryStatus, VoiceCommandRouter.parse("how much battery is left"))
+        assertNull(VoiceCommandRouter.parse("replace my battery"))
+    }
+
     @Test fun parsesMediaVolumeCommands() {
         assertEquals(
             VoiceCommand.AdjustMediaVolume(MediaVolumeAction.UP),
