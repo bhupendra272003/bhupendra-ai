@@ -57,13 +57,13 @@ object VoiceCommandRouter {
                     val app = openAppPattern.matchEntire(text)?.groupValues?.get(1)?.trim()
                         ?: return null
                     val normalized = normalizeAppName(app)
-                    if (normalized in setOf("settings", "wifi settings", "bluetooth settings", "camera")) {
+                    if (normalized in setOf("settings", "wifisettings", "bluetoothsettings", "camera")) {
                         null
                     } else {
                         val canonical = when (normalized) {
                             "ig", "insta" -> "instagram"
-                            "whatsapp messenger" -> "whatsapp"
-                            else -> app
+                            "whatsappmessenger" -> "whatsapp"
+                            else -> normalized
                         }
                         VoiceCommand.OpenApp(canonical)
                     }
