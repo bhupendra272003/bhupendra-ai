@@ -82,12 +82,31 @@ class MainActivity : ComponentActivity() {
                     surfaceVariant = Color(0xFF202F49),
                     onSurfaceVariant = Color(0xFFD4DDF0)
                 )
-            ) { var showModels by remember { mutableStateOf(false) }; var showDiagnostics by remember { mutableStateOf(false) }; var showAbout by remember { mutableStateOf(false) }; when { showModels -> ModelManagerScreen(applicationContext) { showModels = false }; showDiagnostics -> DeviceDiagnosticsScreen(applicationContext) { showDiagnostics = false }; showAbout -> AboutScreen { showAbout = false }; else -> VyronMobileShell(onOpenModels = { showModels = true }, onOpenDiagnostics = { showDiagnostics = true }, onOpenAbout = { showAbout = true }) } } }
+            ) {
+                var showApps by remember { mutableStateOf(false) }
+                var showModels by remember { mutableStateOf(false) }
+                var showDiagnostics by remember { mutableStateOf(false) }
+                var showAbout by remember { mutableStateOf(false) }
+                when {
+                    showApps -> InstalledAppsScreen(applicationContext) { showApps = false }
+                    showModels -> ModelManagerScreen(applicationContext) { showModels = false }
+                    showDiagnostics -> DeviceDiagnosticsScreen(applicationContext) { showDiagnostics = false }
+                    showAbout -> AboutScreen { showAbout = false }
+                    else -> VyronMobileShell(
+                        onOpenApps = { showApps = true },
+                        onOpenModels = { showModels = true },
+                        onOpenDiagnostics = { showDiagnostics = true },
+                        onOpenAbout = { showAbout = true }
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun VyronMobileShell(
+    onOpenApps: () -> Unit,
     onOpenModels: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -175,6 +194,12 @@ private fun VyronMobileShell(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 BrandHeader()
+                Button(
+                    onClick = onOpenApps,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF245C58))
+                ) { Text("Open installed apps  ›") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onOpenModels,
