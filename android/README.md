@@ -23,7 +23,7 @@ Native Android companion built with Kotlin and Jetpack Compose. This module is a
 - Always-listening microphone capture, wake-word detection, background recording, or an always-on service.
 - Autonomous Android actions or unrestricted device control.
 
-The model asset store accepts GGUF v2/v3 headers only for this llama.cpp-focused import path and records a local SHA-256 for every accepted import. Header preflight does not prove the complete model file is valid; the native runtime must still parse it before any future load.  Without an independent expected checksum, this detects later changes but does **not** establish provenance or authenticity. When an expected checksum is supplied, the import is accepted only if it matches; that match still depends on the user obtaining the checksum from a trustworthy source. The store keeps assets in private storage; it does **not** prove that a model is compatible with a runtime or load/execute it. Runtime activation requires a separately reviewed adapter and device benchmarks.
+The model asset store accepts GGUF v2/v3 headers only for this llama.cpp-focused import path and records a local SHA-256 for every accepted import. Header preflight does not prove the complete model file is valid; the native runtime must still parse it before any future load. Without an independent expected checksum, this detects later changes but does not establish provenance or authenticity. When an expected checksum is supplied, the import is accepted only if it matches; that match still depends on the user obtaining the checksum from a trustworthy source. The store keeps assets in private storage; it does not prove that a model is compatible with a runtime or load/execute it. Runtime activation requires a separately reviewed adapter and device benchmarks.
 
 ## Device constraints
 
@@ -31,7 +31,7 @@ The first physical test target is an OPPO A16 with 4 GB RAM and 64 GB storage. A
 
 ## Inference runtime evaluation
 
-The current Android runtime decision and device-specific benchmark gates are documented in [Android inference runtime evaluation](../docs/ANDROID_INFERENCE_RUNTIME_DECISION.md). No native inference dependency is enabled yet; the unavailable provider remains the safe default until physical-device validation passes.
+The current Android runtime decision and device-specific benchmark gates are documented in [Android inference runtime evaluation](../docs/ANDROID_INFERENCE_RUNTIME_DECISION.md). The isolated LiteRT-LM compile/package experiment and its limitations are documented in [LiteRT-LM compatibility probe](runtime-compat-poc/README.md). No native inference dependency is enabled in the production app module; the unavailable provider remains the safe default until physical-device validation passes.
 
 ## Build and test
 
