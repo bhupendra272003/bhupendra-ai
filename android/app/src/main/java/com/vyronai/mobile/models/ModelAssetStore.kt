@@ -16,7 +16,7 @@ data class ModelAssetMetadata(
     val sizeBytes: Long,
     val sha256: String,
     val installedAtEpochMillis: Long,
-    val status: String = "VERIFIED",
+    val status: String = "SELF_HASHED_UNVERIFIED",
 )
 
 sealed interface ModelImportResult {
@@ -132,6 +132,7 @@ class ModelAssetStore(
                     sizeBytes = copiedBytes,
                     sha256 = actualSha256,
                     installedAtEpochMillis = clockMillis(),
+                    status = if (expected != null) "EXPECTED_SHA256_MATCHED" else "SELF_HASHED_UNVERIFIED",
                 )
                 writeMetadataAtomically(stagingDirectory, metadata)
                 moveDirectoryAtomically(stagingDirectory, finalDirectory)
