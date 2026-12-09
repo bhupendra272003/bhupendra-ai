@@ -1,9 +1,18 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(vyron_llama_jni LANGUAGES CXX)
 
-if(NOT DEFINED LLAMA_RUNTIME_DIR OR NOT DEFINED LLAMA_INCLUDE_DIR)
-    message(FATAL_ERROR "LLAMA_RUNTIME_DIR and LLAMA_INCLUDE_DIR are required")
+if(NOT DEFINED LLAMA_RUNTIME_DIR OR NOT DEFINED LLAMA_INCLUDE_DIR OR NOT DEFINED GGML_INCLUDE_DIR)
+    message(FATAL_ERROR "LLAMA_RUNTIME_DIR, LLAMA_INCLUDE_DIR, and GGML_INCLUDE_DIR are required")
 endif()
+
+foreach(required_header IN ITEMS
+    "${LLAMA_INCLUDE_DIR}/llama.h"
+    "${GGML_INCLUDE_DIR}/ggml.h"
+)
+    if(NOT EXISTS "${required_header}")
+        message(FATAL_ERROR "Missing required upstream header: ${required_header}")
+    endif()
+endforeach()
 
 foreach(required_library IN ITEMS
     libllama.so
@@ -30,7 +39,10 @@ set_target_properties(llama PROPERTIES IMPORTED_LOCATION "${LLAMA_RUNTIME_DIR}/l
 
 add_library(vyron_llama_jni SHARED native_runtime.cpp)
 target_compile_features(vyron_llama_jni PRIVATE cxx_std_17)
-target_include_directories(vyron_llama_jni PRIVATE "${LLAMA_INCLUDE_DIR}")
+target_include_directories(vyron_llama_jni PRIVATE
+    "${LLAMA_INCLUDE_DIR}"
+    "${GGML_INCLUDE_DIR}"
+)
 target_link_libraries(vyron_llama_jni PRIVATE llama ggml ggml-cpu ggml-base)
 target_link_options(vyron_llama_jni PRIVATE "-Wl,--no-undefined")
 
