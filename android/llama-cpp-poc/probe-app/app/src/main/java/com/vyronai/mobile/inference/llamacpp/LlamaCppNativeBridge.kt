@@ -37,6 +37,10 @@ internal object LlamaCppRuntimeProbe {
             LlamaCppRuntimeProbeResult.Unavailable(
                 error.message ?: "Native library loading was blocked"
             )
+        } catch (error: RuntimeException) {
+            LlamaCppRuntimeProbeResult.Unavailable(
+                error.message ?: "Native backend initialization failed"
+            )
         }
     }
 
