@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from vyron.api import app as app_module
 from vyron.api.app import app, init_database, save_message, search_messages
-from vyron.tools import execute_tool
+from vyron.tools import execute_tool, get_tool_policy
 from vyron.tools.registry import ToolExecutionError
 
 
@@ -39,6 +39,7 @@ def test_diagnostics_reports_local_models_and_storage_without_secrets(tmp_path: 
     payload = response.json()
     assert payload["overall"] == "ready"
     assert payload["ollama"]["chat_model_status"] == "available"
+    assert payload["ollama"]["installed_models"] == ["llama3.2:3b", "llava:7b"]
     assert payload["vision"]["status"] == "available"
     assert payload["storage"]["database"]["integrity"] == "ok"
     assert payload["storage"]["workspace"]["writable"] is True
@@ -61,25 +62,51 @@ def test_diagnostics_reports_missing_local_model_and_storage(tmp_path: Path, mon
     assert response.status_code == 200
     assert payload["overall"] == "attention"
     assert payload["ollama"]["status"] == "unavailable"
-    assert payload["ollama"]["chat_model_status"] == "missing"
+    assert payload["ollama"]["chat_model_status"] == "unknown"
+    assert payload["ollama"]["installed_model_count"] == 0
+    assert payload["ollama"]["installed_models"] == []
+    assert payload["vision"]["status"] == "unknown"
     # The API startup lifecycle initializes its local database and workspace.
     assert payload["storage"]["database"]["exists"] is True
     assert payload["storage"]["database"]["integrity"] == "ok"
     assert payload["storage"]["workspace"]["exists"] is True
 
 
-def test_provider_status_reports_cloud_off_by_default() -> None:
-    original = app_module.settings.cloud_enabled
-    app_module.settings.cloud_enabled = False
-    try:
-        with TestClient(app) as client:
-            response = client.get("/api/v1/providers")
-        assert response.status_code == 200
-        assert response.json()["local"]["available"] is True
-        assert response.json()["cloud"]["enabled"] is False
-        assert response.json()["cloud"]["requires_per_request_consent"] is True
-    finally:
-        app_module.settings.cloud_enabled = original
+def test_diagnostics_distinguishes_reachable_service_from_missing_models(tmp_path: Path, monkeypatch) -> None:
+    data_dir = tmp_path / "private-data"
+    monkeypatch.setattr(app_module.settings, "data_dir", data_dir)
+    monkeypatch.setattr(app_module.settings, "ollama_model", "not-installed:latest")
+    monkeypatch.setattr(app_module.settings, "ollama_vision_model", "also-not-installed:latest")
+    app_module.init_database(data_dir / "vyron.db")
+    (data_dir / "workspace").mkdir()
+    monkeypatch.setattr(
+        app_module, "inspect_ollama",
+        lambda url, timeout=3.0: {
+            "ok": True, "version": "0.5.0", "models": ["llama3.2:3b"], "error": "",
+        },
+    )
+    with TestClient(app) as client:
+        payload = client.get("/api/v1/diagnostics").json()
+    assert payload["ollama"]["status"] == "ready"
+    assert payload["ollama"]["chat_model_status"] == "missing"
+    assert payload["vision"]["status"] == "missing"
+    assert payload["ollama"]["installed_models"] == ["llama3.2:3b"]
+
+
+def test_provider_status_reports_actual_local_and_cloud_availability(monkeypatch) -> None:
+    monkeypatch.setattr(app_module.settings, "cloud_enabled", False)
+    monkeypatch.setattr(app_module, "inspect_ollama", lambda *args, **kwargs: {"ok": False})
+    with TestClient(app) as client:
+        unavailable = client.get("/api/v1/providers")
+    assert unavailable.status_code == 200
+    assert unavailable.json()["local"]["available"] is False
+    assert unavailable.json()["cloud"]["enabled"] is False
+    assert unavailable.json()["cloud"]["requires_per_request_consent"] is True
+
+    monkeypatch.setattr(app_module, "inspect_ollama", lambda *args, **kwargs: {"ok": True})
+    with TestClient(app) as client:
+        available = client.get("/api/v1/providers")
+    assert available.json()["local"]["available"] is True
 
 
 def test_cloud_request_without_consent_is_rejected_before_sending(tmp_path: Path, monkeypatch) -> None:
@@ -202,6 +229,19 @@ def test_tool_catalog_and_explicit_approval(tmp_path: Path, monkeypatch) -> None
     assert catalog.json()["execution_policy"] == "explicit_approval_per_call"
     assert denied.status_code == 403
     assert audit.json()["events"][0]["status"] == "denied"
+
+
+
+def test_tool_policy_contract_requires_approval_for_every_registered_tool() -> None:
+    for name in app_module.TOOL_CATALOG:
+        policy = get_tool_policy(name)
+        assert policy.risk in {"low", "medium", "high"}
+        assert policy.approval_required is True
+    try:
+        get_tool_policy("unregistered_tool")
+        raise AssertionError("Unknown tools must not receive a policy.")
+    except ToolExecutionError as exc:
+        assert "Unknown" in str(exc)
 
 
 def test_approved_tool_can_list_read_and_create_files(tmp_path: Path) -> None:
@@ -474,3 +514,76 @@ def test_bridge_client_registration_validates_name(tmp_path: Path, monkeypatch) 
             headers={"Authorization": "Bearer " + app_module.settings.bridge_token},
         )
     assert response.status_code == 422
+
+
+def test_workflow_event_api_records_supervised_lifecycle(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+    with TestClient(app) as client:
+        created = client.post("/api/v1/agents/workflows", json=_sample_plan())
+        workflow_id = created.json()["workflow_id"]
+        initial = client.get(f"/api/v1/agents/workflows/{workflow_id}/events")
+        approved = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/approve", json={"approved": True}
+        )
+        completed = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/research/complete",
+            json={"result": "Evidence collected."},
+        )
+        events = client.get(f"/api/v1/agents/workflows/{workflow_id}/events")
+        missing = client.get("/api/v1/agents/workflows/not-a-workflow/events")
+
+    assert initial.status_code == 200
+    assert [event["event_type"] for event in initial.json()["events"]] == ["created"]
+    assert approved.status_code == 200
+    assert completed.status_code == 200
+    assert events.status_code == 200
+    assert [event["event_type"] for event in events.json()["events"]] == [
+        "created", "approved", "step_completed"
+    ]
+    assert events.json()["events"][-1]["step_id"] == "research"
+    assert missing.status_code == 404
+
+
+def test_workflow_event_api_records_local_agent_failure_and_retry_state(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+
+    class BrokenOllama:
+        def __init__(self, base_url: str, model: str) -> None:
+            pass
+
+        async def chat(self, message: str) -> str:
+            raise RuntimeError("local model unavailable")
+
+    monkeypatch.setattr(app_module, "OllamaProvider", BrokenOllama)
+    with TestClient(app) as client:
+        created = client.post("/api/v1/agents/workflows", json=_sample_plan())
+        workflow_id = created.json()["workflow_id"]
+        client.post(f"/api/v1/agents/workflows/{workflow_id}/approve",
+                    json={"approved": True})
+        failed = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/research/run", json={}
+        )
+        events = client.get(f"/api/v1/agents/workflows/{workflow_id}/events")
+
+    assert failed.status_code == 502
+    assert [event["event_type"] for event in events.json()["events"]] == [
+        "created", "approved", "step_started", "step_failed"
+    ]
+
+
+def test_tool_policy_rejects_malformed_metadata(monkeypatch) -> None:
+    from vyron.tools import ToolExecutionError, get_tool_policy
+    from vyron.tools.registry import TOOL_CATALOG
+
+    original = TOOL_CATALOG["list_workspace_files"]["risk"]
+    monkeypatch.setitem(TOOL_CATALOG["list_workspace_files"], "risk", [])
+    try:
+        try:
+            get_tool_policy("list_workspace_files")
+            raise AssertionError("Malformed policy metadata must be rejected")
+        except ToolExecutionError as exc:
+            assert "metadata is invalid" in str(exc)
+    finally:
+        TOOL_CATALOG["list_workspace_files"]["risk"] = original

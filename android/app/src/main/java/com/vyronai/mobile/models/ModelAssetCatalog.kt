@@ -17,8 +17,16 @@ enum class ModelAssetVerification {
 class ModelAssetCatalog(private val modelsDirectory: File) {
     fun listInstalled(): List<ModelAssetMetadata> {
         if (!modelsDirectory.isDirectory) return emptyList()
+        val root = runCatching { modelsDirectory.canonicalFile }.getOrNull() ?: return emptyList()
         return modelsDirectory.listFiles().orEmpty().asSequence()
-            .filter { it.isDirectory && !it.name.startsWith(".") }
+            .filter { candidate ->
+                if (java.nio.file.Files.isSymbolicLink(candidate.toPath()) ||
+                    !candidate.isDirectory || candidate.name.startsWith(".")) return@filter false
+                runCatching {
+                    val canonical = candidate.canonicalFile
+                    canonical.parentFile == root && canonical != root
+                }.getOrDefault(false)
+            }
             .mapNotNull(::readMetadata)
             .sortedByDescending { it.installedAtEpochMillis }.toList()
     }
@@ -29,9 +37,17 @@ class ModelAssetCatalog(private val modelsDirectory: File) {
         }
         try {
             val root = modelsDirectory.canonicalFile
-            val directory = File(root, metadata.id).canonicalFile
+            val requestedDirectory = File(root, metadata.id)
+            if (java.nio.file.Files.isSymbolicLink(requestedDirectory.toPath())) {
+                return@withContext ModelAssetVerification.INVALID_ASSET
+            }
+            val directory = requestedDirectory.canonicalFile
             if (directory.parentFile != root) return@withContext ModelAssetVerification.INVALID_ASSET
-            val modelFile = File(directory, "model.bin").canonicalFile
+            val requestedModelFile = File(directory, "model.bin")
+            if (java.nio.file.Files.isSymbolicLink(requestedModelFile.toPath())) {
+                return@withContext ModelAssetVerification.INVALID_ASSET
+            }
+            val modelFile = requestedModelFile.canonicalFile
             if (modelFile.parentFile != directory) return@withContext ModelAssetVerification.INVALID_ASSET
             if (!modelFile.isFile) return@withContext ModelAssetVerification.MISSING
             if (modelFile.length() != metadata.sizeBytes) return@withContext ModelAssetVerification.SIZE_MISMATCH
@@ -59,15 +75,24 @@ class ModelAssetCatalog(private val modelsDirectory: File) {
     fun delete(modelId: String): Boolean {
         if (!UUID_PATTERN.matches(modelId)) return false
         val root = modelsDirectory.canonicalFile
-        val target = File(root, modelId).canonicalFile
+        val requestedTarget = File(root, modelId)
+        if (java.nio.file.Files.isSymbolicLink(requestedTarget.toPath())) return false
+        val target = requestedTarget.canonicalFile
         if (target.parentFile != root || !target.isDirectory) return false
         return target.deleteRecursively()
     }
 
     private fun readMetadata(directory: File): ModelAssetMetadata? {
         return try {
-            val metadataFile = File(directory, "metadata.properties")
-            val modelFile = File(directory, "model.bin")
+            if (java.nio.file.Files.isSymbolicLink(directory.toPath())) return null
+            val canonicalDirectory = directory.canonicalFile
+            val requestedMetadataFile = File(canonicalDirectory, "metadata.properties")
+            val requestedModelFile = File(canonicalDirectory, "model.bin")
+            if (java.nio.file.Files.isSymbolicLink(requestedMetadataFile.toPath()) ||
+                java.nio.file.Files.isSymbolicLink(requestedModelFile.toPath())) return null
+            val metadataFile = requestedMetadataFile.canonicalFile
+            val modelFile = requestedModelFile.canonicalFile
+            if (metadataFile.parentFile != canonicalDirectory || modelFile.parentFile != canonicalDirectory) return null
             if (!metadataFile.isFile || !modelFile.isFile) return null
             val properties = Properties()
             metadataFile.inputStream().buffered().use { properties.load(it) }
@@ -85,7 +110,7 @@ class ModelAssetCatalog(private val modelsDirectory: File) {
     }
 
     private companion object {
-        val UUID_PATTERN = Regex("^[a-f0-9-]{36}$")
+        val UUID_PATTERN = Regex("^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$")
         val SHA256_PATTERN = Regex("^[a-f0-9]{64}$")
     }
 }

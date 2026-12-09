@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.vyronai.mobile.models.*
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private const val MAX_MODEL_FILE_BYTES = 512L * 1024L * 1024L
@@ -41,20 +43,28 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
             busy = true
             status = "Importing and verifying selected file…"
             scope.launch {
-                val result = repository.importDocument(uri)
-                status = when (result) {
-                    is ModelImportResult.Imported -> "Imported ${result.metadata.displayName}. File integrity recorded; runtime compatibility is not yet tested."
-                    is ModelImportResult.Rejected -> when (result.reason) {
-                        RejectionReason.EMPTY_FILE -> "Rejected: selected file is empty."
-                        RejectionReason.MODEL_TOO_LARGE -> "Rejected: file exceeds the 512 MiB safety limit."
-                        RejectionReason.INSUFFICIENT_STORAGE -> "Rejected: insufficient free space while preserving the 1 GiB reserve."
-                        RejectionReason.INVALID_EXPECTED_SHA256 -> "Rejected: invalid expected SHA-256."
-                        RejectionReason.SHA256_MISMATCH -> "Rejected: SHA-256 verification failed."
+                try {
+                    val result = repository.importDocument(uri)
+                    status = when (result) {
+                        is ModelImportResult.Imported -> "Imported ${result.metadata.displayName}. File integrity recorded; runtime compatibility is not yet tested."
+                        is ModelImportResult.Rejected -> when (result.reason) {
+                            RejectionReason.EMPTY_FILE -> "Rejected: selected file is empty."
+                            RejectionReason.MODEL_TOO_LARGE -> "Rejected: file exceeds the 512 MiB safety limit."
+                            RejectionReason.INSUFFICIENT_STORAGE -> "Rejected: insufficient free space while preserving the 1 GiB reserve."
+                            RejectionReason.INVALID_EXPECTED_SHA256 -> "Rejected: invalid expected SHA-256."
+                            RejectionReason.SHA256_MISMATCH -> "Rejected: SHA-256 verification failed."
+                        }
+                        is ModelImportResult.Failed -> "Import failed: ${result.message}"
                     }
-                    is ModelImportResult.Failed -> "Import failed: ${result.message}"
+                    refresh()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    status = "Import failed: " + (error.message ?: "Unexpected error")
+                    runCatching { refresh() }
+                } finally {
+                    busy = false
                 }
-                refresh()
-                busy = false
             }
         }
     }
@@ -79,11 +89,12 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
         )
     }
 
-    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("MODEL MANAGER", style = MaterialTheme.typography.titleLarge, color = Color.White)
-            TextButton(onClick = onBack) { Text("Back") }
-        }
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B1020)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        BrandPageHeader(
+            section = "Model manager",
+            subtitle = "Private on-device model files",
+            onBack = onBack
+        )
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17233B)), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("ON-DEVICE MODEL FILES", color = Color(0xFF70D6B2), style = MaterialTheme.typography.labelLarge)
@@ -109,15 +120,22 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
                                 onClick = {
                                     verifyingModelId = model.id
                                     scope.launch {
-                                        val verification = catalog.verify(model)
-                                        status = when (verification) {
-                                            ModelAssetVerification.VERIFIED -> "Integrity check passed for " + model.displayName + ". This confirms file bytes only, not model authenticity or runtime compatibility."
-                                            ModelAssetVerification.MISSING -> "Integrity check failed: model file is missing."
-                                            ModelAssetVerification.SIZE_MISMATCH -> "Integrity check failed: file size differs from recorded metadata."
-                                            ModelAssetVerification.HASH_MISMATCH -> "Integrity check failed: SHA-256 mismatch. Do not use this file."
-                                            ModelAssetVerification.INVALID_ASSET -> "Integrity check could not safely validate this asset."
+                                        try {
+                                            val verification = catalog.verify(model)
+                                            status = when (verification) {
+                                                ModelAssetVerification.VERIFIED -> "Integrity check passed for " + model.displayName + ". This confirms file bytes only, not model authenticity or runtime compatibility."
+                                                ModelAssetVerification.MISSING -> "Integrity check failed: model file is missing."
+                                                ModelAssetVerification.SIZE_MISMATCH -> "Integrity check failed: file size differs from recorded metadata."
+                                                ModelAssetVerification.HASH_MISMATCH -> "Integrity check failed: SHA-256 mismatch. Do not use this file."
+                                                ModelAssetVerification.INVALID_ASSET -> "Integrity check could not safely validate this asset."
+                                            }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            status = "Integrity check failed: " + (error.message ?: "Unexpected error")
+                                        } finally {
+                                            verifyingModelId = null
                                         }
-                                        verifyingModelId = null
                                     }
                                 }
                             ) { Text(if (verifyingModelId == model.id) "Verifying…" else "Verify integrity") }

@@ -62,4 +62,113 @@ class ModelAssetCatalogTest {
         } finally { root.deleteRecursively() }
     }
 
+
+    @Test fun rejectsMalformedUuidEvenWhenLengthAndCharactersLookSafe() = runTest {
+        val root = Files.createTempDirectory("vyron-catalog-malformed-id").toFile()
+        try {
+            val malformed = "zzzzzzzz-0000-0000-0000-000000000000"
+            val folder = java.io.File(root, malformed)
+            assertTrue(folder.mkdir())
+            val bytes = "malformed model".toByteArray()
+            java.io.File(folder, "model.bin").writeBytes(bytes)
+            val properties = java.util.Properties().apply {
+                setProperty("id", malformed)
+                setProperty("size_bytes", bytes.size.toString())
+                setProperty("sha256", java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(bytes).joinToString("") { "%02x".format(it) })
+                setProperty("installed_at_epoch_millis", "1")
+            }
+            java.io.File(folder, "metadata.properties").outputStream().use { properties.store(it, null) }
+            val catalog = ModelAssetCatalog(root)
+            assertTrue(catalog.listInstalled().isEmpty())
+            assertFalse(catalog.delete(malformed))
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun doesNotListModelDirectorySymlinkedOutsidePrivateRoot() {
+        val root = Files.createTempDirectory("vyron-catalog-symlink-root")
+        val outside = Files.createTempDirectory("vyron-catalog-symlink-outside")
+        try {
+            val id = "00000000-0000-0000-0000-000000000001"
+            val bytes = "external model".toByteArray()
+            Files.write(outside.resolve("model.bin"), bytes)
+            val properties = java.util.Properties().apply {
+                setProperty("id", id)
+                setProperty("size_bytes", bytes.size.toString())
+                setProperty("sha256", java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(bytes).joinToString("") { "%02x".format(it) })
+                setProperty("installed_at_epoch_millis", "1")
+            }
+            Files.newOutputStream(outside.resolve("metadata.properties")).use { properties.store(it, null) }
+            Files.createSymbolicLink(root.resolve(id), outside)
+            assertTrue(ModelAssetCatalog(root.toFile()).listInstalled().isEmpty())
+        } finally {
+            root.toFile().deleteRecursively()
+            outside.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun ignoresModelPayloadSymlinkEscapingAssetFolder() = runTest {
+        val root = Files.createTempDirectory("vyron-catalog-file-symlink-root")
+        val outside = Files.createTempDirectory("vyron-catalog-file-symlink-outside")
+        try {
+            val id = "00000000-0000-0000-0000-000000000002"
+            val folder = Files.createDirectory(root.resolve(id))
+            val bytes = "external payload".toByteArray()
+            val externalModel = Files.write(outside.resolve("model.bin"), bytes)
+            Files.createSymbolicLink(folder.resolve("model.bin"), externalModel)
+            val properties = java.util.Properties().apply {
+                setProperty("id", id)
+                setProperty("size_bytes", bytes.size.toString())
+                setProperty("sha256", java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(bytes).joinToString("") { "%02x".format(it) })
+                setProperty("installed_at_epoch_millis", "1")
+            }
+            Files.newOutputStream(folder.resolve("metadata.properties")).use { properties.store(it, null) }
+            val catalog = ModelAssetCatalog(root.toFile())
+            assertTrue(catalog.listInstalled().isEmpty())
+            val metadata = ModelAssetMetadata(
+                id = id,
+                displayName = "external payload",
+                sizeBytes = bytes.size.toLong(),
+                sha256 = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(bytes).joinToString("") { "%02x".format(it) },
+                installedAtEpochMillis = 1L,
+            )
+            assertEquals(ModelAssetVerification.INVALID_ASSET, catalog.verify(metadata))
+        } finally {
+            root.toFile().deleteRecursively()
+            outside.toFile().deleteRecursively()
+        }
+    }
+
+
+    @Test fun refusesInternalSymlinkAliasesForListingVerificationAndDeletion() = runTest {
+        val root = Files.createTempDirectory("vyron-catalog-internal-alias").toFile()
+        try {
+            val bytes = "real model directory".toByteArray()
+            val importedResult = ModelAssetStore(root, 1024, 0)
+                .import(ByteArrayInputStream(bytes), "real.gguf", bytes.size.toLong())
+            assertTrue(importedResult is ModelImportResult.Imported)
+            val metadata = (importedResult as ModelImportResult.Imported).metadata
+            val aliasId = "00000000-0000-0000-0000-000000000003"
+            Files.createSymbolicLink(
+                root.toPath().resolve(aliasId),
+                root.toPath().resolve(metadata.id),
+            )
+
+            val catalog = ModelAssetCatalog(root)
+            assertEquals(listOf(metadata), catalog.listInstalled())
+            assertEquals(
+                ModelAssetVerification.INVALID_ASSET,
+                catalog.verify(metadata.copy(id = aliasId)),
+            )
+            assertFalse(catalog.delete(aliasId))
+            assertTrue(importedResult.modelFile.isFile)
+            assertTrue(java.io.File(root, metadata.id).isDirectory)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }

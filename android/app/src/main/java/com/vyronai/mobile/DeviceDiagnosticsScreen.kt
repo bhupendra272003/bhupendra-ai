@@ -1,10 +1,14 @@
 package com.vyronai.mobile
 
 import android.app.ActivityManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.widget.Toast
 import android.os.Build
 import android.os.StatFs
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,64 +29,64 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import java.util.Locale
-
-private data class DeviceDiagnostics(
-    val androidVersion: String,
-    val apiLevel: Int,
-    val abis: String,
-    val availableStorageBytes: Long,
-    val totalStorageBytes: Long,
-    val availableRamBytes: Long,
-    val totalRamBytes: Long,
-    val lowRamDevice: Boolean
-)
-
-private fun collectDiagnostics(context: Context): DeviceDiagnostics {
-    val stats = StatFs(context.filesDir.absolutePath)
-    val memoryManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-    val memory = ActivityManager.MemoryInfo().also(memoryManager::getMemoryInfo)
-    return DeviceDiagnostics(
-        androidVersion = Build.VERSION.RELEASE ?: "Unknown",
-        apiLevel = Build.VERSION.SDK_INT,
-        abis = Build.SUPPORTED_ABIS.joinToString().ifBlank { "Unknown" },
-        availableStorageBytes = stats.availableBytes,
-        totalStorageBytes = stats.totalBytes,
-        availableRamBytes = memory.availMem,
-        totalRamBytes = memory.totalMem,
-        lowRamDevice = memoryManager.isLowRamDevice
-    )
-}
-
-private fun formatGiB(bytes: Long): String =
-    String.format(Locale.US, "%.2f GiB", bytes / (1024.0 * 1024.0 * 1024.0))
 
 @Composable
 fun DeviceDiagnosticsScreen(context: Context, onBack: () -> Unit) {
     var diagnostics by remember { mutableStateOf<DeviceDiagnostics?>(null) }
-    LaunchedEffect(context) { diagnostics = collectDiagnostics(context.applicationContext) }
+    var diagnosticsError by remember { mutableStateOf<String?>(null) }
+    fun refreshDiagnostics() {
+        try {
+            diagnostics = collectDiagnostics(context.applicationContext)
+            diagnosticsError = null
+        } catch (error: Exception) {
+            diagnostics = null
+            diagnosticsError = error.message?.takeIf { it.isNotBlank() }
+                ?: "Unable to read device diagnostics."
+        }
+    }
+    LaunchedEffect(context) { refreshDiagnostics() }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(18.dp),
+        modifier = Modifier.fillMaxSize().background(Color(0xFF0B1020)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("DEVICE DIAGNOSTICS", color = Color.White, style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onBack) { Text("Back") }
-        }
+        BrandPageHeader(
+            section = "Device diagnostics",
+            subtitle = "Read-only device compatibility information",
+            onBack = onBack
+        )
         Text(
             "Read-only device information. Values are calculated locally and are not sent anywhere.",
             color = Color(0xFFB9C7DE),
             style = MaterialTheme.typography.bodySmall
         )
         Button(
-            onClick = { diagnostics = collectDiagnostics(context.applicationContext) },
+            onClick = { refreshDiagnostics() },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Refresh diagnostics") }
 
+        Button(
+            onClick = {
+                val info = diagnostics ?: return@Button
+                try {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("VYRON AI device diagnostics", info.toReportText()))
+                    Toast.makeText(context, "Device report copied. Paste it into this chat.", Toast.LENGTH_LONG).show()
+                } catch (error: Exception) {
+                    Toast.makeText(
+                        context,
+                        error.message?.takeIf { it.isNotBlank() } ?: "Could not copy the device report.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
+            enabled = diagnostics != null,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Copy device report") }
+
         val info = diagnostics
         if (info == null) {
-            Text("Reading device information…", color = Color.White)
+            Text(diagnosticsError ?: "Reading device information…", color = if (diagnosticsError == null) Color.White else Color(0xFFFFB4AB))
         } else {
             DiagnosticCard("ANDROID", listOf(
                 "Version: ${info.androidVersion}",
