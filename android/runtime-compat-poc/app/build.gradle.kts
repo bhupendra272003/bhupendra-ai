@@ -16,6 +16,12 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0-poc"
+
+        // The first compatibility target is the OPPO A16's 64-bit ARM ABI.
+        // Keep the isolated POC package small and avoid shipping unused ABIs.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     buildFeatures {
