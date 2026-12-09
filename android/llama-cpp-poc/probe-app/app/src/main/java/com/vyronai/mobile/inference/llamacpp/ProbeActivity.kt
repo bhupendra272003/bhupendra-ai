@@ -141,9 +141,10 @@ class ProbeActivity : Activity() {
     }
 
     private fun copyReport() {
+        val report = buildReport()
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("VYRON native runtime test", buildReport()))
-        status.text = buildReport() + "\n\nReport copied to clipboard."
+        clipboard.setPrimaryClip(ClipData.newPlainText("VYRON native runtime test", report))
+        status.text = report + "\n\nReport copied to clipboard."
     }
 
     private fun refreshReport() {
