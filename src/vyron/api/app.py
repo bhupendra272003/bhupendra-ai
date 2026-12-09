@@ -429,6 +429,11 @@ async def cancel_agent_workflow(workflow_id: str) -> dict[str, object]:
             "UPDATE workflows SET status='cancelled', updated_at=CURRENT_TIMESTAMP WHERE id=?",
             (workflow_id,),
         )
+        connection.execute(
+            "UPDATE workflow_steps SET status='cancelled' "
+            "WHERE workflow_id=? AND status='pending'",
+            (workflow_id,),
+        )
     record_workflow_event(
         db_path, workflow_id, "cancelled", detail="User cancelled the workflow."
     )
