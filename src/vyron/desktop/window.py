@@ -805,9 +805,12 @@ class MainWindow(QMainWindow):
         approve.clicked.connect(self._approve_workflow)
         run_step = QPushButton("Run one step")
         run_step.clicked.connect(self._run_workflow_step)
+        events = QPushButton("Refresh event history")
+        events.clicked.connect(self._refresh_workflow_events)
         cancel = QPushButton("Cancel workflow")
         cancel.clicked.connect(self._cancel_workflow)
         actions.addWidget(load)
+        actions.addWidget(events)
         actions.addWidget(approve)
         actions.addWidget(run_step)
         actions.addWidget(cancel)
@@ -841,8 +844,8 @@ class MainWindow(QMainWindow):
         workflow_id = self.workflow_id.text().strip()
         if workflow_id:
             self._run(
-                self.client.get,
-                f"/api/v1/agents/workflows/{workflow_id}",
+                self.client.get_workflow,
+                workflow_id,
                 on_success=lambda data: self.workflow_output.setPlainText(json.dumps(data, indent=2)),
             )
 
@@ -856,11 +859,40 @@ class MainWindow(QMainWindow):
         if answer != QMessageBox.StandardButton.Yes:
             return
         self._run(
-            self.client.post,
-            f"/api/v1/agents/workflows/{workflow_id}/approve",
-            {"approved": True},
+            self.client.approve_workflow,
+            workflow_id,
             on_success=lambda data: self.workflow_output.setPlainText(json.dumps(data, indent=2)),
         )
+
+    def _refresh_workflow_events(self) -> None:
+        workflow_id = self.workflow_id.text().strip()
+        if not workflow_id:
+            QMessageBox.information(self, "Missing details", "Enter a workflow ID first.")
+            return
+        self._run(
+            self.client.get_workflow_events,
+            workflow_id,
+            on_success=self._workflow_events_loaded,
+        )
+
+    def _workflow_events_loaded(self, data: dict[str, Any]) -> None:
+        events = data.get("events", [])
+        lines = [f"Workflow event history · {len(events)} event(s)", ""]
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            timestamp = str(event.get("occurred_at", "Unknown time"))
+            event_type = str(event.get("event_type", "unknown")).replace("_", " ").title()
+            step_id = event.get("step_id")
+            detail = str(event.get("detail", "")).strip()
+            heading = f"{timestamp}  ·  {event_type}"
+            if step_id:
+                heading += f"  ·  Step: {step_id}"
+            lines.append(heading)
+            if detail:
+                lines.append(f"  {detail}")
+            lines.append("")
+        self.workflow_output.setPlainText("\n".join(lines).rstrip())
 
     def _cancel_workflow(self) -> None:
         workflow_id = self.workflow_id.text().strip()
@@ -876,9 +908,8 @@ class MainWindow(QMainWindow):
         if answer != QMessageBox.StandardButton.Yes:
             return
         self._run(
-            self.client.post,
-            f"/api/v1/agents/workflows/{workflow_id}/cancel",
-            {},
+            self.client.cancel_workflow,
+            workflow_id,
             on_success=lambda data: self.workflow_output.setPlainText(json.dumps(data, indent=2)),
         )
 
@@ -894,9 +925,10 @@ class MainWindow(QMainWindow):
         if answer != QMessageBox.StandardButton.Yes:
             return
         self._run(
-            self.client.post,
-            f"/api/v1/agents/workflows/{workflow_id}/steps/{step_id}/run",
-            {"additional_context": self.workflow_context.text()},
+            self.client.run_workflow_step,
+            workflow_id,
+            step_id,
+            self.workflow_context.text(),
             on_success=lambda data: self.workflow_output.setPlainText(json.dumps(data, indent=2)),
         )
 
