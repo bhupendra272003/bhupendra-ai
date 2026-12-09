@@ -805,9 +805,12 @@ class MainWindow(QMainWindow):
         approve.clicked.connect(self._approve_workflow)
         run_step = QPushButton("Run one step")
         run_step.clicked.connect(self._run_workflow_step)
+        cancel = QPushButton("Cancel workflow")
+        cancel.clicked.connect(self._cancel_workflow)
         actions.addWidget(load)
         actions.addWidget(approve)
         actions.addWidget(run_step)
+        actions.addWidget(cancel)
         layout.addLayout(actions)
         self.workflow_output = QPlainTextEdit()
         self.workflow_output.setReadOnly(True)
@@ -856,6 +859,26 @@ class MainWindow(QMainWindow):
             self.client.post,
             f"/api/v1/agents/workflows/{workflow_id}/approve",
             {"approved": True},
+            on_success=lambda data: self.workflow_output.setPlainText(json.dumps(data, indent=2)),
+        )
+
+    def _cancel_workflow(self) -> None:
+        workflow_id = self.workflow_id.text().strip()
+        if not workflow_id:
+            QMessageBox.information(self, "Missing details", "Enter a workflow ID first.")
+            return
+        answer = QMessageBox.question(
+            self,
+            "Cancel workflow",
+            "Cancel this workflow? Pending steps will be marked cancelled. "
+            "An active local model step cannot be interrupted; finish it first.",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._run(
+            self.client.post,
+            f"/api/v1/agents/workflows/{workflow_id}/cancel",
+            {},
             on_success=lambda data: self.workflow_output.setPlainText(json.dumps(data, indent=2)),
         )
 
