@@ -35,13 +35,13 @@ The upstream CMake project exposes separate build switches for optional tools, e
 
 ## CI verification
 
-The workflow compiles the pinned llama.cpp core, compiles the JNI bridge with the Android NDK, packages the five shared objects, and checks every packaged shared object with `llvm-readelf`. Each must report ELF machine `AArch64`. It then stages the libraries into a separate ARM64-only diagnostic Android app, verifies that its manifest has no INTERNET permission, builds the debug APK, and uploads both the APK and native library inventory. The workflow also rejects unexpected executable files in the native package.
+The workflow compiles the pinned llama.cpp core, compiles the JNI bridge with the Android NDK, packages exactly five shared objects, and checks every packaged shared object with `llvm-readelf`. Each must report ELF machine `AArch64`. It additionally verifies that both JNI entry points required by the Kotlin bridge are exported and that every internal llama.cpp/GGML shared-library dependency is present in the package. It rejects unexpected executable files, verifies the diagnostic app manifest has no INTERNET permission, builds the separate ARM64-only diagnostic APK, and uploads the APK plus native library inventory.
 
 ## Acceptance gates
 
 1. CI must configure and compile the pinned upstream source and JNI bridge successfully.
-2. Every packaged shared library must pass the AArch64 ELF check.
-3. Install the diagnostic APK/package on Android API 31, tap **Initialize native backend**, then **Shutdown backend**, and use **Copy device test report** to capture the result. Both initialization and shutdown must report PASS.
+2. Every packaged shared library must pass the AArch64 ELF check, both JNI methods must be exported, and internal native dependencies must resolve within the packaged library set.
+3. Install the diagnostic APK on Android API 31, tap **Initialize native backend**, then **Shutdown backend**, and use **Copy device test report** to capture the result. Both initialization and shutdown must report PASS.
 4. Select a model only after verifying its exact GGUF architecture, quantization, source, checksum, and model license.
 5. Benchmark cold load, first-token latency, sustained tokens/sec, peak process memory, thermal throttling, and battery use on the physical OPPO A16.
 6. Integrate generation only behind the existing provider contract; retain the unavailable provider as production default until device acceptance.
