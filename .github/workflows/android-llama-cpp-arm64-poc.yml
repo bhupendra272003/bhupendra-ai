@@ -5,6 +5,7 @@ on:
     paths:
       - "android/llama-cpp-poc/**"
       - "android/app/src/main/java/com/vyronai/mobile/inference/llamacpp/**"
+      - "android/app/src/main/res/drawable-nodpi/bcr_group_logo.png"
       - ".github/workflows/android-llama-cpp-arm64-poc.yml"
   workflow_dispatch:
 
@@ -83,6 +84,9 @@ jobs:
         run: |
           mkdir -p android/llama-cpp-poc/probe-app/app/src/main/jniLibs/arm64-v8a
           cp android/llama-cpp-poc/output/lib/*.so android/llama-cpp-poc/probe-app/app/src/main/jniLibs/arm64-v8a/
+          mkdir -p android/llama-cpp-poc/probe-app/app/src/main/res/drawable-nodpi
+          test -s android/app/src/main/res/drawable-nodpi/bcr_group_logo.png
+          cp android/app/src/main/res/drawable-nodpi/bcr_group_logo.png android/llama-cpp-poc/probe-app/app/src/main/res/drawable-nodpi/bcr_group_logo.png
           if grep -q 'android.permission.INTERNET' android/llama-cpp-poc/probe-app/app/src/main/AndroidManifest.xml; then
             echo "Diagnostic probe must remain offline" >&2
             exit 1
