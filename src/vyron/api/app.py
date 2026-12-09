@@ -387,6 +387,7 @@ async def approve_agent_workflow(workflow_id: str,
         raise HTTPException(status_code=403, detail="Explicit workflow approval is required.")
     db_path = settings.data_dir / "vyron.db"
     with sqlite3.connect(db_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
             "SELECT status FROM workflows WHERE id=?", (workflow_id,)).fetchone()
         if row is None:
@@ -400,6 +401,42 @@ async def approve_agent_workflow(workflow_id: str,
     return {"workflow_id": workflow_id, "status": "approved",
             "message": "Workflow approved. Specialist handoffs remain manually supervised."}
 
+
+
+@app.post("/api/v1/agents/workflows/{workflow_id}/cancel")
+async def cancel_agent_workflow(workflow_id: str) -> dict[str, object]:
+    """Cancel a workflow between steps; never interrupt an active provider call."""
+    db_path = settings.data_dir / "vyron.db"
+    with sqlite3.connect(db_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        workflow = connection.execute(
+            "SELECT status FROM workflows WHERE id=?", (workflow_id,)
+        ).fetchone()
+        if workflow is None:
+            raise HTTPException(status_code=404, detail="Workflow not found.")
+        if workflow[0] in {"completed", "cancelled"}:
+            raise HTTPException(status_code=409, detail="Workflow cannot be cancelled in its current state.")
+        running_step = connection.execute(
+            "SELECT 1 FROM workflow_steps WHERE workflow_id=? AND status='running' LIMIT 1",
+            (workflow_id,),
+        ).fetchone()
+        if running_step is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="A specialist step is running. Cancel after the active step finishes.",
+            )
+        connection.execute(
+            "UPDATE workflows SET status='cancelled', updated_at=CURRENT_TIMESTAMP WHERE id=?",
+            (workflow_id,),
+        )
+    record_workflow_event(
+        db_path, workflow_id, "cancelled", detail="User cancelled the workflow."
+    )
+    return {
+        "workflow_id": workflow_id,
+        "status": "cancelled",
+        "message": "Workflow cancelled. No further steps can run.",
+    }
 
 
 
@@ -417,6 +454,7 @@ async def run_agent_step(workflow_id: str, step_id: str,
                          request: AgentStepRunRequest) -> dict[str, object]:
     db_path = settings.data_dir / "vyron.db"
     with sqlite3.connect(db_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         connection.row_factory = sqlite3.Row
         workflow = connection.execute(
             "SELECT status, objective, plan_json FROM workflows WHERE id=?",
@@ -505,6 +543,7 @@ async def complete_agent_step(workflow_id: str, step_id: str,
                               request: StepResult) -> dict[str, object]:
     db_path = settings.data_dir / "vyron.db"
     with sqlite3.connect(db_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         connection.row_factory = sqlite3.Row
         workflow = connection.execute(
             "SELECT status, plan_json FROM workflows WHERE id=?", (workflow_id,)).fetchone()
