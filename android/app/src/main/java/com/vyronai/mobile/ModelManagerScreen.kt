@@ -35,6 +35,7 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var verifyingModelId by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("Model files remain private to this device.") }
+    var expectedSha256 by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<ModelAssetMetadata?>(null) }
     fun refresh() { models = catalog.listInstalled() }
 
@@ -44,9 +45,13 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
             status = "Importing and verifying selected file…"
             scope.launch {
                 try {
-                    val result = repository.importDocument(uri)
+                    val result = repository.importDocument(uri, expectedSha256.trim().takeIf { it.isNotEmpty() })
                     status = when (result) {
-                        is ModelImportResult.Imported -> "Imported ${result.metadata.displayName}. File integrity recorded; runtime compatibility is not yet tested."
+                        is ModelImportResult.Imported -> if (result.metadata.status == "EXPECTED_SHA256_MATCHED") {
+                            "Imported ${result.metadata.displayName}. Supplied SHA-256 matched. Confirm it came from the official publisher; model authenticity, license, and runtime compatibility still need review."
+                        } else {
+                            "Imported ${result.metadata.displayName}. A local SHA-256 was recorded, but no independent publisher checksum was supplied. File origin is unverified; license and runtime compatibility still need review."
+                        }
                         is ModelImportResult.Rejected -> when (result.reason) {
                             RejectionReason.EMPTY_FILE -> "Rejected: selected file is empty."
                             RejectionReason.MODEL_TOO_LARGE -> "Rejected: file exceeds the 512 MiB safety limit."
@@ -100,6 +105,16 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
                 Text("ON-DEVICE MODEL FILES", color = Color(0xFF70D6B2), style = MaterialTheme.typography.labelLarge)
                 Text("Choose a file with Android's document picker. Imports are copied to app-private storage and SHA-256 is calculated while copying. Importing does not add an AI runtime or enable chat inference.", color = Color(0xFFD4DDF0), style = MaterialTheme.typography.bodySmall)
                 Text("Current safeguards: 512 MiB file limit and 1 GiB free-space reserve. These storage limits do not prove that a model fits available RAM.", color = Color(0xFFB9C7DE), style = MaterialTheme.typography.bodySmall)
+                Text("Optional: paste the SHA-256 from the model publisher's official release page. A match confirms the selected bytes match that supplied digest; it is not a digital signature.", color = Color(0xFFB9C7DE), style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = expectedSha256,
+                    onValueChange = { expectedSha256 = it.trim().take(64) },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Expected publisher SHA-256 (optional)") },
+                    placeholder = { Text("64 hexadecimal characters") },
+                    singleLine = true,
+                )
             }
         }
         Button(enabled = !busy, onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Choose model file") }
@@ -113,7 +128,7 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(model.displayName, color = Color.White, style = MaterialTheme.typography.titleMedium)
                         Text("${String.format(Locale.US, "%.1f MiB", model.sizeBytes / (1024.0 * 1024.0))} • ${model.status}", color = Color(0xFFB9C7DE), style = MaterialTheme.typography.bodySmall)
-                        Text("SHA-256: ${model.sha256.take(16)}…", color = Color(0xFF91A0BA), style = MaterialTheme.typography.labelSmall)
+                        Text("SHA-256: ${model.sha256}", color = Color(0xFF91A0BA), style = MaterialTheme.typography.labelSmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 enabled = !busy && verifyingModelId == null,
