@@ -35,7 +35,7 @@ The upstream CMake project exposes separate build switches for optional tools, e
 
 ## CI verification
 
-The workflow compiles the pinned llama.cpp core, compiles the JNI bridge with the Android NDK, packages exactly five shared objects, and checks every packaged shared object with `llvm-readelf`. Each must report ELF machine `AArch64`. It additionally verifies that both JNI entry points required by the Kotlin bridge are exported and that every internal llama.cpp/GGML shared-library dependency is present in the package. It rejects unexpected executable files, verifies the diagnostic app manifest has no INTERNET permission, builds the separate ARM64-only diagnostic APK, and uploads the APK plus native library inventory.
+The workflow compiles the pinned llama.cpp core, compiles the JNI bridge with the Android NDK, and packages exactly five shared objects. Before upload, it inspects the final APK's merged manifest to confirm the package ID, minSdk 28, targetSdk 35, and absence of INTERNET permission; it also confirms that the APK contains exactly five native libraries under arm64-v8a and no other ABI. It then checks every packaged shared object with `llvm-readelf` for ELF machine `AArch64`, verifies that both JNI entry points required by the Kotlin bridge are exported, and confirms every internal llama.cpp/GGML shared-library dependency is present. Unexpected executable files are rejected. The workflow uploads the verified diagnostic APK plus the native library inventory.
 
 ## Acceptance gates
 
