@@ -637,12 +637,49 @@ def test_workflow_can_be_cancelled_and_cannot_resume(tmp_path: Path, monkeypatch
     assert cancelled.status_code == 200
     assert cancelled.json()["status"] == "cancelled"
     assert state.json()["workflow"]["status"] == "cancelled"
+    assert [step["status"] for step in state.json()["steps"]] == ["cancelled", "cancelled"]
     assert [event["event_type"] for event in events.json()["events"]] == [
         "created", "cancelled"
     ]
     assert approve_after_cancel.status_code == 409
     assert cancel_again.status_code == 409
     assert run_after_cancel.status_code == 409
+
+
+
+def test_cancelling_between_steps_preserves_completed_work_and_closes_pending_steps(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+    with TestClient(app) as client:
+        created = client.post("/api/v1/agents/workflows", json=_sample_plan())
+        workflow_id = created.json()["workflow_id"]
+        approved = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/approve", json={"approved": True}
+        )
+        completed = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/research/complete",
+            json={"result": "Evidence collected."},
+        )
+        cancelled = client.post(f"/api/v1/agents/workflows/{workflow_id}/cancel")
+        state = client.get(f"/api/v1/agents/workflows/{workflow_id}")
+        events = client.get(f"/api/v1/agents/workflows/{workflow_id}/events")
+        blocked = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/draft/run", json={}
+        )
+
+    assert approved.status_code == 200
+    assert completed.status_code == 200
+    assert cancelled.status_code == 200
+    assert state.json()["workflow"]["status"] == "cancelled"
+    assert [(step["step_id"], step["status"]) for step in state.json()["steps"]] == [
+        ("research", "completed"),
+        ("draft", "cancelled"),
+    ]
+    assert [event["event_type"] for event in events.json()["events"]] == [
+        "created", "approved", "step_completed", "cancelled"
+    ]
+    assert blocked.status_code == 409
 
 
 def test_workflow_cancellation_is_rejected_while_a_step_is_running(
@@ -669,8 +706,12 @@ def test_workflow_cancellation_is_rejected_while_a_step_is_running(
 
         cancelled = client.post(f"/api/v1/agents/workflows/{workflow_id}/cancel")
         state = client.get(f"/api/v1/agents/workflows/{workflow_id}")
+        events = client.get(f"/api/v1/agents/workflows/{workflow_id}/events")
 
     assert cancelled.status_code == 409
+    assert [event["event_type"] for event in events.json()["events"]] == [
+        "created", "approved"
+    ]
     assert "step is running" in cancelled.json()["detail"].lower()
     assert state.json()["workflow"]["status"] == "running"
     assert state.json()["steps"][0]["status"] == "running"
