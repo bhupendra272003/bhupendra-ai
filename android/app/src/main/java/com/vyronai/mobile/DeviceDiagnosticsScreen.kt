@@ -76,7 +76,18 @@ private fun DeviceDiagnostics.toReportText(): String = listOf(
 @Composable
 fun DeviceDiagnosticsScreen(context: Context, onBack: () -> Unit) {
     var diagnostics by remember { mutableStateOf<DeviceDiagnostics?>(null) }
-    LaunchedEffect(context) { diagnostics = collectDiagnostics(context.applicationContext) }
+    var diagnosticsError by remember { mutableStateOf<String?>(null) }
+    fun refreshDiagnostics() {
+        try {
+            diagnostics = collectDiagnostics(context.applicationContext)
+            diagnosticsError = null
+        } catch (error: Exception) {
+            diagnostics = null
+            diagnosticsError = error.message?.takeIf { it.isNotBlank() }
+                ?: "Unable to read device diagnostics."
+        }
+    }
+    LaunchedEffect(context) { refreshDiagnostics() }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(18.dp),
@@ -92,16 +103,24 @@ fun DeviceDiagnosticsScreen(context: Context, onBack: () -> Unit) {
             style = MaterialTheme.typography.bodySmall
         )
         Button(
-            onClick = { diagnostics = collectDiagnostics(context.applicationContext) },
+            onClick = { refreshDiagnostics() },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Refresh diagnostics") }
 
         Button(
             onClick = {
                 val info = diagnostics ?: return@Button
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("VYRON AI device diagnostics", info.toReportText()))
-                Toast.makeText(context, "Device report copied. Paste it into this chat.", Toast.LENGTH_LONG).show()
+                try {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("VYRON AI device diagnostics", info.toReportText()))
+                    Toast.makeText(context, "Device report copied. Paste it into this chat.", Toast.LENGTH_LONG).show()
+                } catch (error: Exception) {
+                    Toast.makeText(
+                        context,
+                        error.message?.takeIf { it.isNotBlank() } ?: "Could not copy the device report.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             },
             enabled = diagnostics != null,
             modifier = Modifier.fillMaxWidth()
@@ -109,7 +128,7 @@ fun DeviceDiagnosticsScreen(context: Context, onBack: () -> Unit) {
 
         val info = diagnostics
         if (info == null) {
-            Text("Reading device information…", color = Color.White)
+            Text(diagnosticsError ?: "Reading device information…", color = if (diagnosticsError == null) Color.White else Color(0xFFFFB4AB))
         } else {
             DiagnosticCard("ANDROID", listOf(
                 "Version: ${info.androidVersion}",
