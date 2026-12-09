@@ -2,6 +2,8 @@ package com.vyronai.mobile.models
 
 import java.io.ByteArrayInputStream
 import java.nio.file.Files
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.MessageDigest
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -10,6 +12,74 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelAssetStoreTest {
+private fun ggufFixture(payload: ByteArray = byteArrayOf(1, 2, 3)): ByteArray {
+    val header = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN).apply {
+        put("GGUF".toByteArray(Charsets.US_ASCII))
+        putInt(3)
+        putLong(1L)
+        putLong(0L)
+    }.array()
+    val tensorInfo = ByteBuffer.allocate(33 + payload.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+        putLong(1L) // tensor-name length
+        put('x'.code.toByte())
+        putInt(1) // dimension count
+        putLong(1L)
+        putInt(0) // GGML_TYPE_F32
+        putLong(0L) // tensor-data offset
+        put(payload)
+    }.array()
+    return header + tensorInfo
+
+    @Test
+    fun rejectsNonGgufFileAndCleansStagingDirectory() = runTest {
+        val root = temporaryDirectory()
+        try {
+            val store = ModelAssetStore(root, 1024, 0)
+            val result = store.import(ByteArrayInputStream("not a model".toByteArray()), "wrong.bin")
+            assertEquals(ModelImportResult.Rejected(RejectionReason.UNSUPPORTED_MODEL_FORMAT), result)
+            assertTrue(root.listFiles().orEmpty().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsUnsupportedAndTruncatedGgufHeaders() = runTest {
+        val root = temporaryDirectory()
+        try {
+            val store = ModelAssetStore(root, 1024, 0)
+            val truncated = store.import(ByteArrayInputStream("GGUF".toByteArray()), "truncated.gguf")
+            assertEquals(ModelImportResult.Rejected(RejectionReason.INVALID_GGUF_HEADER), truncated)
+
+            val unsupportedVersion = ggufFixture().copyOf().also {
+                ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putInt(4, 99)
+            }
+            val unsupported = store.import(ByteArrayInputStream(unsupportedVersion), "future.gguf")
+            assertEquals(ModelImportResult.Rejected(RejectionReason.INVALID_GGUF_HEADER), unsupported)
+            assertTrue(root.listFiles().orEmpty().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsImplausibleTensorCountsInGgufHeader() = runTest {
+        val root = temporaryDirectory()
+        try {
+            val bytes = ggufFixture().also {
+                ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putLong(8, Long.MAX_VALUE)
+            }
+            val result = ModelAssetStore(root, 1024, 0)
+                .import(ByteArrayInputStream(bytes), "impossible.gguf")
+            assertEquals(ModelImportResult.Rejected(RejectionReason.INVALID_GGUF_HEADER), result)
+            assertTrue(root.listFiles().orEmpty().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+}
+
     private fun temporaryDirectory() = Files.createTempDirectory("vyron-model-test").toFile()
 
     private fun sha256(bytes: ByteArray): String =
@@ -19,7 +89,7 @@ class ModelAssetStoreTest {
     fun importsBytesAndRecordsExpectedChecksumMatch() = runTest {
         val root = temporaryDirectory()
         try {
-            val bytes = "small model fixture".toByteArray()
+            val bytes = ggufFixture()
             val store = ModelAssetStore(root, maximumModelBytes = 1024, minimumFreeBytes = 0) { 1234L }
             val result = store.import(ByteArrayInputStream(bytes), "../untrusted/name.gguf", bytes.size.toLong(), sha256(bytes))
             assertTrue(result is ModelImportResult.Imported)
@@ -66,7 +136,7 @@ class ModelAssetStoreTest {
         val root = temporaryDirectory()
         try {
             val store = ModelAssetStore(root, 1024, 0)
-            val result = store.import(ByteArrayInputStream(byteArrayOf(1, 2, 3)), "wrong.gguf", expectedSha256 = "0".repeat(64))
+            val result = store.import(ByteArrayInputStream(ggufFixture()), "wrong.gguf", expectedSha256 = "0".repeat(64))
             assertEquals(ModelImportResult.Rejected(RejectionReason.SHA256_MISMATCH), result)
             assertFalse(root.listFiles().orEmpty().any { it.name.endsWith(".importing") })
         } finally {
@@ -126,7 +196,7 @@ class ModelAssetStoreTest {
     fun importsWithoutPublisherDigestAsSelfHashedUnverified() = runTest {
         val root = temporaryDirectory()
         try {
-            val bytes = "local hash is not provenance".toByteArray()
+            val bytes = ggufFixture("local hash is not provenance".toByteArray())
             val store = ModelAssetStore(root, maximumModelBytes = 1024, minimumFreeBytes = 0) { 2345L }
             val result = store.import(ByteArrayInputStream(bytes), "no-checksum.gguf", bytes.size.toLong())
             assertTrue(result is ModelImportResult.Imported)
@@ -142,7 +212,7 @@ class ModelAssetStoreTest {
     fun acceptsUppercaseExpectedDigestButPersistsLowercaseCalculatedDigest() = runTest {
         val root = temporaryDirectory()
         try {
-            val bytes = "uppercase checksum".toByteArray()
+            val bytes = ggufFixture("uppercase checksum".toByteArray())
             val digest = sha256(bytes)
             val result = ModelAssetStore(root, 1024, 0)
                 .import(ByteArrayInputStream(bytes), "uppercase.gguf", bytes.size.toLong(), digest.uppercase())
