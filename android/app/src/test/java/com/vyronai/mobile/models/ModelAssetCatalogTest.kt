@@ -171,4 +171,32 @@ class ModelAssetCatalogTest {
         }
     }
 
+
+    @Test fun downgradesLegacyLocallyHashedVerifiedStatusToUnverified() {
+        val root = Files.createTempDirectory("vyron-catalog-legacy-status").toFile()
+        try {
+            val id = "00000000-0000-0000-0000-000000000004"
+            val bytes = "legacy status fixture".toByteArray()
+            val folder = java.io.File(root, id)
+            assertTrue(folder.mkdir())
+            java.io.File(folder, "model.bin").writeBytes(bytes)
+            val properties = java.util.Properties().apply {
+                setProperty("id", id)
+                setProperty("display_name", "legacy.gguf")
+                setProperty("size_bytes", bytes.size.toString())
+                setProperty("sha256", java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(bytes).joinToString("") { "%02x".format(it) })
+                setProperty("installed_at_epoch_millis", "10")
+                setProperty("status", "VERIFIED")
+            }
+            java.io.File(folder, "metadata.properties").outputStream().use { properties.store(it, null) }
+
+            val listed = ModelAssetCatalog(root).listInstalled()
+            assertEquals(1, listed.size)
+            assertEquals("SELF_HASHED_UNVERIFIED", listed.single().status)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }
