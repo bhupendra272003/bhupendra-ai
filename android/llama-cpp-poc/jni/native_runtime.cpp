@@ -21,7 +21,19 @@ Java_com_vyronai_mobile_inference_llamacpp_LlamaCppNativeBridge_nativeInitialize
     }
 
     const char *system_info = llama_print_system_info();
-    return env->NewStringUTF(system_info != nullptr ? system_info : "llama.cpp backend initialized");
+    jstring result = env->NewStringUTF(
+        system_info != nullptr ? system_info : "llama.cpp backend initialized"
+    );
+    if (result == nullptr) {
+        // JNI may return null when string allocation fails. Do not leave the
+        // backend initialized when Kotlin cannot receive the success result.
+        if (backend_initialized) {
+            llama_backend_free();
+            backend_initialized = false;
+        }
+        return nullptr;
+    }
+    return result;
 }
 
 extern "C" JNIEXPORT void JNICALL
