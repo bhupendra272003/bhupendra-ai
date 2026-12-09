@@ -16,7 +16,7 @@ class ModelAssetStoreTest {
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     @Test
-    fun importsBytesAndPersistsVerifiedMetadata() = runTest {
+    fun importsBytesAndRecordsExpectedChecksumMatch() = runTest {
         val root = temporaryDirectory()
         try {
             val bytes = "small model fixture".toByteArray()
@@ -27,7 +27,7 @@ class ModelAssetStoreTest {
             assertEquals("name.gguf", imported.metadata.displayName)
             assertEquals(bytes.size.toLong(), imported.metadata.sizeBytes)
             assertEquals(sha256(bytes), imported.metadata.sha256)
-            assertEquals("VERIFIED", imported.metadata.status)
+            assertEquals("EXPECTED_SHA256_MATCHED", imported.metadata.status)
             assertTrue(imported.modelFile.readBytes().contentEquals(bytes))
             assertTrue(java.io.File(imported.modelFile.parentFile, "metadata.properties").isFile)
         } finally {
@@ -116,6 +116,40 @@ class ModelAssetStoreTest {
             )
             assertEquals(ModelImportResult.Rejected(RejectionReason.INSUFFICIENT_STORAGE), result)
             assertTrue(root.listFiles().orEmpty().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+
+    @Test
+    fun importsWithoutPublisherDigestAsSelfHashedUnverified() = runTest {
+        val root = temporaryDirectory()
+        try {
+            val bytes = "local hash is not provenance".toByteArray()
+            val store = ModelAssetStore(root, maximumModelBytes = 1024, minimumFreeBytes = 0) { 2345L }
+            val result = store.import(ByteArrayInputStream(bytes), "no-checksum.gguf", bytes.size.toLong())
+            assertTrue(result is ModelImportResult.Imported)
+            val imported = result as ModelImportResult.Imported
+            assertEquals(sha256(bytes), imported.metadata.sha256)
+            assertEquals("SELF_HASHED_UNVERIFIED", imported.metadata.status)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun acceptsUppercaseExpectedDigestButPersistsLowercaseCalculatedDigest() = runTest {
+        val root = temporaryDirectory()
+        try {
+            val bytes = "uppercase checksum".toByteArray()
+            val digest = sha256(bytes)
+            val result = ModelAssetStore(root, 1024, 0)
+                .import(ByteArrayInputStream(bytes), "uppercase.gguf", bytes.size.toLong(), digest.uppercase())
+            assertTrue(result is ModelImportResult.Imported)
+            val imported = result as ModelImportResult.Imported
+            assertEquals(digest, imported.metadata.sha256)
+            assertEquals("EXPECTED_SHA256_MATCHED", imported.metadata.status)
         } finally {
             root.deleteRecursively()
         }
