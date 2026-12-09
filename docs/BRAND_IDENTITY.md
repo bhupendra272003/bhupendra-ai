@@ -29,10 +29,12 @@ A calm, premium technology identity that feels personal, trustworthy, and enduri
 
 ## Logo usage
 
-- The BCR monogram is the parent-brand mark.
+- The official `bcr logo.png` crest in this repository is the single source of truth for the BCR GROUP parent-brand mark.
+- Use that same crest artwork for the Android launcher, splash screen, chat header, About screen, and every VYRON AI surface. The Android optimized drawable `bcr_group_logo.webp` must remain a faithful asset rendition, not a redesigned logo.
+- Do not create a separate VYRON monogram or alternate company crest. VYRON AI is the product name; BCR GROUP is the company identity.
 - VYRON AI remains the dominant product name on the launch and home screens.
-- Keep the monogram legible at launcher-icon sizes; do not place small taglines inside the icon.
-- Use the monochrome asset where Android themed icons request it.
+- Keep the full crest centered and legible at launcher-icon sizes; do not place additional taglines inside the icon.
+- Android themed icons must use the same BCR crest artwork; do not substitute a VYRON-only glyph.
 - Keep backgrounds dark and avoid glow-heavy or overly ornamental effects.
 
 ## Launch experience
