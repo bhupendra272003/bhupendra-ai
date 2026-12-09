@@ -1,11 +1,11 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-val buildCommit = System.getenv("GITHUB_SHA") ?: "local"
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val buildCommit = System.getenv("VYRON_BUILD_COMMIT") ?: "local"
 
 android {
     namespace = "com.vyronai.mobile"
