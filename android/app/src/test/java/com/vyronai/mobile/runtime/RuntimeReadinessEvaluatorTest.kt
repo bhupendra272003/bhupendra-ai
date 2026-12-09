@@ -39,6 +39,33 @@ class RuntimeReadinessEvaluatorTest {
         )
     }
 
+    @Test fun acceptsAnyModelAbiSupportedByTheDevice() {
+        val device = RuntimeDeviceProfile(
+            androidApiLevel = 31,
+            abi = "armeabi-v7a",
+            availableRamBytes = 4096L,
+            availableStorageBytes = 8192L,
+            supportedAbis = setOf("armeabi-v7a", "arm64-v8a", "armeabi")
+        )
+        val arm64Requirements = requirements.copy(supportedAbis = setOf("arm64-v8a"))
+
+        val result = RuntimeReadinessEvaluator.evaluate(device, arm64Requirements)
+
+        assertTrue(result.ready)
+        assertTrue(result.issues.isEmpty())
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsEmptyDeviceAbiList() {
+        RuntimeDeviceProfile(
+            androidApiLevel = 31,
+            abi = "arm64-v8a",
+            availableRamBytes = 4096L,
+            availableStorageBytes = 8192L,
+            supportedAbis = emptySet()
+        )
+    }
+
     @Test fun doesNotRequireAbiWhenModelManifestLeavesItUnrestricted() {
         val result = RuntimeReadinessEvaluator.evaluate(
             RuntimeDeviceProfile(35, "x86_64", 4096L, 8192L),
