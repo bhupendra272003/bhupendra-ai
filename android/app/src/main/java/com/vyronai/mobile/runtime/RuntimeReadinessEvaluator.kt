@@ -14,6 +14,7 @@ data class RuntimeDeviceProfile(
         require(supportedAbis.isNotEmpty() && supportedAbis.none { it.isBlank() }) {
             "supportedAbis must contain at least one non-blank ABI"
         }
+        require(abi in supportedAbis) { "primary abi must be included in supportedAbis" }
         require(availableRamBytes >= 0) { "availableRamBytes cannot be negative" }
         require(availableStorageBytes >= 0) { "availableStorageBytes cannot be negative" }
     }
