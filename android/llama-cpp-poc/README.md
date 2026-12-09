@@ -28,7 +28,7 @@ The upstream CMake project exposes separate build switches for optional tools, e
 - Runtime exceptions during backend initialization are converted into an explicit unavailable result so the diagnostic screen can show a failure instead of remaining in a loading state.
 - If JNI cannot allocate the system-information return string, the native bridge frees the backend before returning failure.
 - The probe does not open a model, accept prompts, or generate tokens.
-- The diagnostic screen provides a copyable device test report with device/OS/ABI details, initialization and shutdown results, native system information, and explicit model/inference NOT TESTED labels.
+- The diagnostic screen provides a copyable device test report with UTC capture time, app package/version, exact branch commit, device/OS/ABI details, current available RAM and app-data filesystem storage, initialization and shutdown results, native system information, and explicit model/inference NOT TESTED labels. The clipboard and on-screen report use the same captured snapshot.
 - The initialize and shutdown controls are disabled while each operation is running to prevent overlapping user actions.
 - The Kotlin bridge is not registered as the production `InferenceProvider`; `UnavailableInferenceProvider` remains the safe default.
 - No INTERNET permission or cloud fallback is added.
@@ -50,5 +50,5 @@ The workflow compiles the pinned llama.cpp core, compiles the JNI bridge with th
 ## Known limitations
 
 - The upstream Android Studio sample declares a higher minSdk than the target phone, so this POC uses the lower-level NDK route instead.
-- The isolated diagnostic APK is built by CI and contains only arm64-v8a native libraries. It exposes explicit initialize/shutdown buttons and reports a copyable device acceptance report. It does not load a model or generate tokens. The APK is a CI artifact; no on-device load test has been performed.
+- The isolated diagnostic APK is built by CI and contains only arm64-v8a native libraries. It exposes explicit initialize/shutdown buttons and reports a copyable device acceptance report stamped with the source commit and a resource snapshot. It does not load a model or generate tokens. The APK is a CI artifact; no on-device load test has been performed.
 - A successful host CI cross-compile is not a substitute for installation and runtime validation on the physical device.
