@@ -49,10 +49,11 @@ fun DeviceDiagnosticsScreen(context: Context, onBack: () -> Unit) {
         modifier = Modifier.fillMaxSize().padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("DEVICE DIAGNOSTICS", color = Color.White, style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onBack) { Text("Back") }
-        }
+        BrandPageHeader(
+            section = "Device diagnostics",
+            subtitle = "Read-only device compatibility information",
+            onBack = onBack
+        )
         Text(
             "Read-only device information. Values are calculated locally and are not sent anywhere.",
             color = Color(0xFFB9C7DE),
