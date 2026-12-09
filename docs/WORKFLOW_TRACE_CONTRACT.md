@@ -21,5 +21,6 @@ Events carry a workflow ID, optional step ID, bounded human-readable detail, uni
 - Writes are append-only through the store API; no update/delete operation is exposed.
 - Reads are scoped to one workflow and bounded to 1–500 events.
 - The trace store grants no tools, shell, filesystem, network, or cloud permissions.
-- The API records workflow creation, approval, step starts, successful completions, and local-provider failures. The read-only workflow events endpoint is scoped to an existing workflow and bounds reads to 1–500 events.
-- Cancellation event emission and desktop/mobile timeline presentation remain follow-up work.
+- The API records workflow creation, approval, step starts, successful completions, local-provider failures, and explicit cancellation. The read-only workflow events endpoint is scoped to an existing workflow and bounds reads to 1–500 events.
+- A workflow may be cancelled while awaiting approval or between steps. Cancellation is rejected while a specialist step is actively running; it does not pretend to interrupt an in-flight model request. SQLite write locking serializes cancellation against approval and step state transitions.
+- Desktop/mobile timeline presentation remains follow-up work.
