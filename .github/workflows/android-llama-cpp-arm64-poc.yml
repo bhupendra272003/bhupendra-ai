@@ -72,6 +72,7 @@ jobs:
             -DANDROID_PLATFORM=android-28 \
             -DLLAMA_RUNTIME_DIR="$PWD/android/llama-cpp-poc/output/lib" \
             -DLLAMA_INCLUDE_DIR="$PWD/third_party/llama.cpp/include"
+            -DGGML_INCLUDE_DIR="$PWD/third_party/llama.cpp/ggml/include"
 
       - name: Build and package JNI bridge
         run: |
