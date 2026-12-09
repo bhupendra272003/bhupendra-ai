@@ -23,4 +23,4 @@ Events carry a workflow ID, optional step ID, bounded human-readable detail, uni
 - The trace store grants no tools, shell, filesystem, network, or cloud permissions.
 - The API records workflow creation, approval, step starts, successful completions, local-provider failures, and explicit cancellation. The read-only workflow events endpoint is scoped to an existing workflow and bounds reads to 1–500 events.
 - A workflow may be cancelled while awaiting approval or between steps. Cancellation marks all still-pending steps as `cancelled` and preserves completed results. Cancellation is rejected while a specialist step is actively running; it does not pretend to interrupt an in-flight model request. SQLite write locking serializes cancellation against approval and step state transitions.
-- Desktop/mobile timeline presentation remains follow-up work.
+- Desktop presentation now includes a user-invoked event-history refresh in the Agent Workflows panel. The history is rendered as a read-only timeline with timestamps, event types, step IDs, and bounded detail. Android timeline presentation remains follow-up work.
