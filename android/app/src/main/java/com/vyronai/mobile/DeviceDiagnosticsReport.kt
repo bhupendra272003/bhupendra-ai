@@ -1,5 +1,9 @@
 package com.vyronai.mobile
 
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Build
+import android.os.StatFs
 import java.util.Locale
 
 internal data class DeviceDiagnostics(
@@ -12,6 +16,22 @@ internal data class DeviceDiagnostics(
     val totalRamBytes: Long,
     val lowRamDevice: Boolean
 )
+
+internal fun collectDiagnostics(context: Context): DeviceDiagnostics {
+    val stats = StatFs(context.filesDir.absolutePath)
+    val memoryManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    val memory = ActivityManager.MemoryInfo().also(memoryManager::getMemoryInfo)
+    return DeviceDiagnostics(
+        androidVersion = Build.VERSION.RELEASE ?: "Unknown",
+        apiLevel = Build.VERSION.SDK_INT,
+        abis = Build.SUPPORTED_ABIS.joinToString().ifBlank { "Unknown" },
+        availableStorageBytes = stats.availableBytes,
+        totalStorageBytes = stats.totalBytes,
+        availableRamBytes = memory.availMem,
+        totalRamBytes = memory.totalMem,
+        lowRamDevice = memoryManager.isLowRamDevice
+    )
+}
 
 internal fun formatGiB(bytes: Long): String =
     String.format(Locale.US, "%.2f GiB", bytes / (1024.0 * 1024.0 * 1024.0))
