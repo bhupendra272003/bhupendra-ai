@@ -25,7 +25,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools cmake;3.31.6 build-tools;35.0.0 build-tools;35.0.0
+          packages: platform-tools cmake;3.31.6 build-tools;35.0.0
 
       - name: Install pinned Android NDK
         run: |
@@ -108,95 +108,8 @@ jobs:
 
       - name: Verify final APK manifest, ABI set, and packaged library count
         shell: bash
-        run: |
-          set -euo pipefail
-          APK="android/llama-cpp-poc/probe-app/app/build/outputs/apk/debug/app-debug.apk"
-          AAPT="${ANDROID_SDK_ROOT}/build-tools/35.0.0/aapt"
-          test -s "$APK"
-          test -x "$AAPT"
+        run: bash -n android/llama-cpp-poc/verify-apk.sh && bash android/llama-cpp-poc/verify-apk.sh
 
-          BADGING=$("$AAPT" dump badging "$APK")
-          grep -q "^package: name='com.vyronai.llamacpp.probe'" <<< "$BADGING"
-          grep -q "^sdkVersion:'28'" <<< "$BADGING"
-          grep -q "^targetSdkVersion:'35'" <<< "$BADGING"
-
-          PERMISSIONS=$("$AAPT" dump permissions "$APK")
-          if grep -q "android.permission.INTERNET" <<< "$PERMISSIONS"; then
-            echo "Merged diagnostic APK unexpectedly requests INTERNET permission" >&2
-            exit 1
-          fi
-
-          mapfile -t APK_LIBS < <(unzip -Z1 "$APK" | grep -E '^lib/arm64-v8a/[^/]+\.so
-        shell: bash
-        run: |
-          set -euo pipefail
-          LLVM_BIN="${ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          READelf="${LLVM_BIN}/llvm-readelf"
-          test -x "$READelf"
-          mapfile -t LIBS < <(find android/llama-cpp-poc/output -type f -name '*.so' | sort)
-          test "${#LIBS[@]}" -eq 5
-
-          for library in "${LIBS[@]}"; do
-            machine=$("$READelf" -h "$library" | awk -F: '/Machine:/ {gsub(/^[[:space:]]+/, "", $2); print $2}')
-            echo "$library -> $machine"
-            test "$machine" = "AArch64"
-          done
-
-          LIB_DIR="android/llama-cpp-poc/output/lib"
-          test -f "$LIB_DIR/libllama.so"
-          test -f "$LIB_DIR/libggml.so"
-          test -f "$LIB_DIR/libggml-base.so"
-          test -f "$LIB_DIR/libggml-cpu.so"
-          JNI_BRIDGE="$LIB_DIR/libvyron_llama_jni.so"
-          test -f "$JNI_BRIDGE"
-
-          JNI_SYMBOLS=$("$READelf" --dyn-syms --wide "$JNI_BRIDGE")
-          grep -q 'Java_com_vyronai_mobile_inference_llamacpp_LlamaCppNativeBridge_nativeInitialize' <<< "$JNI_SYMBOLS"
-          grep -q 'Java_com_vyronai_mobile_inference_llamacpp_LlamaCppNativeBridge_nativeShutdown' <<< "$JNI_SYMBOLS"
-
-          for library in "${LIBS[@]}"; do
-            while IFS= read -r dependency; do
-              case "$dependency" in
-                libggml*.so|libllama.so|libvyron_llama_jni.so)
-                  test -f "$LIB_DIR/$dependency" || {
-                    echo "Missing packaged native dependency: $dependency (required by $library)" >&2
-                    exit 1
-                  }
-                  ;;
-              esac
-            done < <("$READelf" -d "$library" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p')
-          done
-
-          if find android/llama-cpp-poc/output -type f -perm -111 | grep -q .; then
-            echo "Unexpected executable in minimal runtime package" >&2
-            exit 1
-          fi
-
-      - name: Record minimal runtime artifact inventory
-        run: |
-          find android/llama-cpp-poc/output -type f -printf '%P %s bytes\n' | sort | tee android/llama-cpp-poc/output-manifest.txt
-          test -n "$(find android/llama-cpp-poc/output -type f)"
-
-      - name: Upload arm64 native POC
-        uses: actions/upload-artifact@v4
-        with:
-          name: VYRON-llama-cpp-v1.1.1-android-arm64-poc
-          path: |
-            android/llama-cpp-poc/output/
-            android/llama-cpp-poc/probe-app/app/build/outputs/apk/debug/app-debug.apk
-            android/llama-cpp-poc/output-manifest.txt
-            llama-cpp-source-commit.txt
-          if-no-files-found: error
-          retention-days: 7
- | sort)
-          test "${#APK_LIBS[@]}" -eq 5
-          APK_ABIS=$(unzip -Z1 "$APK" | awk -F/ '$1 == "lib" && NF >= 3 { print $2 }' | sort -u)
-          test "$APK_ABIS" = "arm64-v8a"
-          printf '%s\n' "${APK_LIBS[@]}"
-
-      - name: Verify final APK manifest, ABI set, and packaged library count
-        shell: bash
-        run: bash android/llama-cpp-poc/verify-apk.sh
       - name: Verify arm64 ELF architecture, JNI exports, and dependency closure
         shell: bash
         run: |
