@@ -30,7 +30,7 @@ The upstream CMake project exposes separate build switches for optional tools, e
 
 ## CI verification
 
-The workflow compiles the pinned llama.cpp core, compiles the JNI bridge with the Android NDK, packages the five shared objects, and checks every packaged shared object with `llvm-readelf`. Each must report ELF machine `AArch64`. The workflow also rejects unexpected executable files in the minimal package.
+The workflow compiles the pinned llama.cpp core, compiles the JNI bridge with the Android NDK, packages the five shared objects, and checks every packaged shared object with `llvm-readelf`. Each must report ELF machine `AArch64`. It then stages the libraries into a separate ARM64-only diagnostic Android app, verifies that its manifest has no INTERNET permission, builds the debug APK, and uploads both the APK and native library inventory. The workflow also rejects unexpected executable files in the native package.
 
 ## Acceptance gates
 
@@ -45,5 +45,5 @@ The workflow compiles the pinned llama.cpp core, compiles the JNI bridge with th
 ## Known limitations
 
 - The upstream Android Studio sample declares a higher minSdk than the target phone, so this POC uses the lower-level NDK route instead.
-- The JNI backend probe is a build and initialization scaffold only. It is not yet packaged in a dedicated installable diagnostic APK, and no on-device load test has been performed.
+- The isolated diagnostic APK is built by CI and contains only arm64-v8a native libraries. It exposes explicit initialize/shutdown buttons and reports llama.cpp backend system information. It does not load a model or generate tokens. The APK is a CI artifact; no on-device load test has been performed.
 - A successful host CI cross-compile is not a substitute for installation and runtime validation on the physical device.
