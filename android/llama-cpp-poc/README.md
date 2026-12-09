@@ -25,6 +25,8 @@ The upstream CMake project exposes separate build switches for optional tools, e
 - `LlamaCppRuntimeProbe` loads libraries only when explicitly invoked, in dependency order.
 - The native probe initializes llama.cpp's backend and returns its system-information string; shutdown releases the backend.
 - The probe does not open a model, accept prompts, or generate tokens.
+- The diagnostic screen provides a copyable device test report with device/OS/ABI details, initialization and shutdown results, native system information, and explicit model/inference NOT TESTED labels.
+- The initialize and shutdown controls are disabled while each operation is running to prevent overlapping user actions.
 - The Kotlin bridge is not registered as the production `InferenceProvider`; `UnavailableInferenceProvider` remains the safe default.
 - No INTERNET permission or cloud fallback is added.
 
@@ -36,7 +38,7 @@ The workflow compiles the pinned llama.cpp core, compiles the JNI bridge with th
 
 1. CI must configure and compile the pinned upstream source and JNI bridge successfully.
 2. Every packaged shared library must pass the AArch64 ELF check.
-3. Install the diagnostic APK/package on Android API 31 and verify all five libraries load and backend initialization/shutdown succeeds.
+3. Install the diagnostic APK/package on Android API 31, tap **Initialize native backend**, then **Shutdown backend**, and use **Copy device test report** to capture the result. Both initialization and shutdown must report PASS.
 4. Select a model only after verifying its exact GGUF architecture, quantization, source, checksum, and model license.
 5. Benchmark cold load, first-token latency, sustained tokens/sec, peak process memory, thermal throttling, and battery use on the physical OPPO A16.
 6. Integrate generation only behind the existing provider contract; retain the unavailable provider as production default until device acceptance.
@@ -45,5 +47,5 @@ The workflow compiles the pinned llama.cpp core, compiles the JNI bridge with th
 ## Known limitations
 
 - The upstream Android Studio sample declares a higher minSdk than the target phone, so this POC uses the lower-level NDK route instead.
-- The isolated diagnostic APK is built by CI and contains only arm64-v8a native libraries. It exposes explicit initialize/shutdown buttons and reports llama.cpp backend system information. It does not load a model or generate tokens. The APK is a CI artifact; no on-device load test has been performed.
+- The isolated diagnostic APK is built by CI and contains only arm64-v8a native libraries. It exposes explicit initialize/shutdown buttons and reports a copyable device acceptance report. It does not load a model or generate tokens. The APK is a CI artifact; no on-device load test has been performed.
 - A successful host CI cross-compile is not a substitute for installation and runtime validation on the physical device.
