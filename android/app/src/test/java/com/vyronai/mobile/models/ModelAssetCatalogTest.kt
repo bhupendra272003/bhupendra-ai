@@ -2,15 +2,36 @@ package com.vyronai.mobile.models
 
 import java.io.ByteArrayInputStream
 import java.nio.file.Files
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 
 class ModelAssetCatalogTest {
+private fun ggufFixture(payload: ByteArray = byteArrayOf(1, 2, 3)): ByteArray {
+    val header = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN).apply {
+        put("GGUF".toByteArray(Charsets.US_ASCII))
+        putInt(3)
+        putLong(1L)
+        putLong(0L)
+    }.array()
+    val tensorInfo = ByteBuffer.allocate(33 + payload.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+        putLong(1L) // tensor-name length
+        put('x'.code.toByte())
+        putInt(1) // dimension count
+        putLong(1L)
+        putInt(0) // GGML_TYPE_F32
+        putLong(0L) // tensor-data offset
+        put(payload)
+    }.array()
+    return header + tensorInfo
+}
+
     @Test fun listsAndDeletesImportedModel() = runTest {
         val root = Files.createTempDirectory("vyron-catalog").toFile()
         try {
-            val bytes = "catalog fixture".toByteArray()
+            val bytes = ggufFixture()
             val result = ModelAssetStore(root, 1024, 0) { 500L }
                 .import(ByteArrayInputStream(bytes), "fixture.gguf", bytes.size.toLong())
             assertTrue(result is ModelImportResult.Imported)
@@ -34,7 +55,7 @@ class ModelAssetCatalogTest {
     @Test fun verifiesImportedModelAndDetectsSameSizeCorruption() = runTest {
         val root = Files.createTempDirectory("vyron-catalog-verify").toFile()
         try {
-            val bytes = "integrity fixture".toByteArray()
+            val bytes = ggufFixture("integrity fixture".toByteArray())
             val result = ModelAssetStore(root, 1024, 0) { 700L }
                 .import(ByteArrayInputStream(bytes), "fixture.gguf", bytes.size.toLong())
             assertTrue(result is ModelImportResult.Imported)
@@ -52,7 +73,7 @@ class ModelAssetCatalogTest {
     @Test fun detectsMissingModelFile() = runTest {
         val root = Files.createTempDirectory("vyron-catalog-missing").toFile()
         try {
-            val bytes = "missing fixture".toByteArray()
+            val bytes = ggufFixture("missing fixture".toByteArray())
             val result = ModelAssetStore(root, 1024, 0)
                 .import(ByteArrayInputStream(bytes), "fixture.gguf", bytes.size.toLong())
             assertTrue(result is ModelImportResult.Imported)
@@ -146,7 +167,7 @@ class ModelAssetCatalogTest {
     @Test fun refusesInternalSymlinkAliasesForListingVerificationAndDeletion() = runTest {
         val root = Files.createTempDirectory("vyron-catalog-internal-alias").toFile()
         try {
-            val bytes = "real model directory".toByteArray()
+            val bytes = ggufFixture("real model directory".toByteArray())
             val importedResult = ModelAssetStore(root, 1024, 0)
                 .import(ByteArrayInputStream(bytes), "real.gguf", bytes.size.toLong())
             assertTrue(importedResult is ModelImportResult.Imported)
