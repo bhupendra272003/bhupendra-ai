@@ -71,7 +71,7 @@ Keep one product with platform-specific clients:
 
 - Add specialist roles through the existing supervised workflow API.
 - Keep plans bounded, dependencies acyclic, step execution explicit, and every external capability separately permissioned.
-- Acceptance: approval, denial, retry, audit, and dependency tests pass.
+- Acceptance: approval, denial, retry, cancellation, audit, and dependency tests pass. Cancellation must be rejected during an active specialist step and must prevent later execution.
 
 ### Phase 4 — Desktop workspace intelligence
 
