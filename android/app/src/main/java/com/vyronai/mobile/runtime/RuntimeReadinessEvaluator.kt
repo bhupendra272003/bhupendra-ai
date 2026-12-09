@@ -4,11 +4,16 @@ data class RuntimeDeviceProfile(
     val androidApiLevel: Int,
     val abi: String,
     val availableRamBytes: Long,
-    val availableStorageBytes: Long
+    val availableStorageBytes: Long,
+    /** All ABIs supported by the device, including secondary compatible ABIs. */
+    val supportedAbis: Set<String> = setOf(abi)
 ) {
     init {
         require(androidApiLevel >= 1) { "androidApiLevel must be positive" }
         require(abi.isNotBlank()) { "abi must not be blank" }
+        require(supportedAbis.isNotEmpty() && supportedAbis.none { it.isBlank() }) {
+            "supportedAbis must contain at least one non-blank ABI"
+        }
         require(availableRamBytes >= 0) { "availableRamBytes cannot be negative" }
         require(availableStorageBytes >= 0) { "availableStorageBytes cannot be negative" }
     }
@@ -49,7 +54,9 @@ object RuntimeReadinessEvaluator {
             if (device.androidApiLevel < model.minimumAndroidApi) {
                 add(RuntimeReadinessIssue.UNSUPPORTED_ANDROID_VERSION)
             }
-            if (model.supportedAbis.isNotEmpty() && device.abi !in model.supportedAbis) {
+            if (model.supportedAbis.isNotEmpty() &&
+                device.supportedAbis.intersect(model.supportedAbis).isEmpty()
+            ) {
                 add(RuntimeReadinessIssue.UNSUPPORTED_ABI)
             }
             if (device.availableRamBytes < model.minimumAvailableRamBytes) {
