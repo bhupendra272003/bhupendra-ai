@@ -130,7 +130,7 @@ fun InstalledAppsScreen(context: Context, onBack: () -> Unit) {
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(visibleApps, key = { it.packageName }) { app ->
