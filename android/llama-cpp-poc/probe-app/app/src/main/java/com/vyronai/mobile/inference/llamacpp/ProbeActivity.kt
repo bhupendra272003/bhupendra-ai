@@ -1,17 +1,22 @@
 package com.vyronai.mobile.inference.llamacpp
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
 import android.os.Bundle
+import android.os.StatFs
 import android.view.Gravity
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.vyronai.mobile.BuildConfig
 import com.vyronai.mobile.R
+import java.time.Instant
+import java.util.Locale
 import java.util.concurrent.Executors
 
 class ProbeActivity : Activity() {
@@ -145,19 +150,33 @@ class ProbeActivity : Activity() {
         status.text = buildReport()
     }
 
-    private fun buildReport(): String = listOf(
-        "VYRON AI — Native Runtime Device Test",
-        "Device: ${Build.MANUFACTURER} ${Build.MODEL}",
-        "Android: ${Build.VERSION.RELEASE ?: "Unknown"} (API ${Build.VERSION.SDK_INT})",
-        "Supported ABIs: ${Build.SUPPORTED_ABIS.joinToString().ifBlank { "Unknown" }}",
-        "Native libraries + backend initialization: $initializationStatus",
-        "Backend shutdown: $shutdownStatus",
-        "Model loading: NOT TESTED — no model was opened",
-        "Token generation: NOT TESTED",
-        "llama.cpp system info: $nativeSystemInfo",
-        "Last error: $lastError",
-        "Note: A PASS confirms only native library loading and backend init/shutdown on this device. It does not prove model compatibility, model loading, inference, performance, or production readiness."
-    ).joinToString("\n")
+    private fun buildReport(): String {
+        val memoryManager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo().also(memoryManager::getMemoryInfo)
+        val storage = StatFs(filesDir.absolutePath)
+        fun gib(bytes: Long): String = String.format(Locale.US, "%.2f GiB", bytes / (1024.0 * 1024.0 * 1024.0))
+
+        return listOf(
+            "VYRON AI — Native Runtime Device Test",
+            "Captured at (UTC): ${Instant.now()}",
+            "App package: ${BuildConfig.APPLICATION_ID}",
+            "App version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            "Build commit: ${BuildConfig.BUILD_COMMIT}",
+            "Device: ${Build.MANUFACTURER} ${Build.MODEL}",
+            "Android: ${Build.VERSION.RELEASE ?: "Unknown"} (API ${Build.VERSION.SDK_INT})",
+            "Supported ABIs: ${Build.SUPPORTED_ABIS.joinToString().ifBlank { "Unknown" }}",
+            "Available app-data filesystem storage: ${gib(storage.availableBytes)} / ${gib(storage.totalBytes)}",
+            "Available system RAM: ${gib(memory.availMem)} / ${gib(memory.totalMem)}",
+            "Android low-RAM device: ${if (memoryManager.isLowRamDevice) "Yes" else "No"}",
+            "Native libraries + backend initialization: $initializationStatus",
+            "Backend shutdown: $shutdownStatus",
+            "Model loading: NOT TESTED — no model was opened",
+            "Token generation: NOT TESTED",
+            "llama.cpp system info: $nativeSystemInfo",
+            "Last error: $lastError",
+            "Note: A PASS confirms only native library loading and backend init/shutdown on this device. It does not prove model compatibility, model loading, inference, performance, or production readiness."
+        ).joinToString("\n")
+    }
 
     override fun onDestroy() {
         executor.execute { LlamaCppRuntimeProbe.shutdown() }
