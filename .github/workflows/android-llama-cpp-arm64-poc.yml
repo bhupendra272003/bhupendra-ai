@@ -79,6 +79,29 @@ jobs:
           cmake --build build-vyron-llama-jni --config Release --parallel 2 --target vyron_llama_jni
           install -m 0644 build-vyron-llama-jni/lib/libvyron_llama_jni.so android/llama-cpp-poc/output/lib/libvyron_llama_jni.so
 
+      - name: Stage ARM64 libraries into isolated diagnostic APK
+        run: |
+          mkdir -p android/llama-cpp-poc/probe-app/app/src/main/jniLibs/arm64-v8a
+          cp android/llama-cpp-poc/output/lib/*.so android/llama-cpp-poc/probe-app/app/src/main/jniLibs/arm64-v8a/
+          if grep -q 'android.permission.INTERNET' android/llama-cpp-poc/probe-app/app/src/main/AndroidManifest.xml; then
+            echo "Diagnostic probe must remain offline" >&2
+            exit 1
+          fi
+
+      - name: Set up JDK 17 for diagnostic APK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle for diagnostic APK
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Build isolated ARM64 diagnostic APK
+        run: gradle -p android/llama-cpp-poc/probe-app :app:assembleDebug
+
       - name: Verify arm64 ELF architecture and library set
         shell: bash
         run: |
@@ -115,6 +138,7 @@ jobs:
           name: VYRON-llama-cpp-v1.1.1-android-arm64-poc
           path: |
             android/llama-cpp-poc/output/
+            android/llama-cpp-poc/probe-app/app/build/outputs/apk/debug/app-debug.apk
             android/llama-cpp-poc/output-manifest.txt
             llama-cpp-source-commit.txt
           if-no-files-found: error
