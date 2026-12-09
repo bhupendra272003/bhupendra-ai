@@ -2,6 +2,9 @@ package com.vyronai.mobile.models
 
 import java.io.File
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.Properties
 import java.util.UUID
@@ -31,6 +34,8 @@ enum class RejectionReason {
     INSUFFICIENT_STORAGE,
     INVALID_EXPECTED_SHA256,
     SHA256_MISMATCH,
+    UNSUPPORTED_MODEL_FORMAT,
+    INVALID_GGUF_HEADER,
 }
 
 /**
@@ -118,6 +123,10 @@ class ModelAssetStore(
                 if (copiedBytes == 0L) {
                     return@withContext ModelImportResult.Rejected(RejectionReason.EMPTY_FILE)
                 }
+                val headerRejection = validateGgufHeader(stagedModel)
+                if (headerRejection != null) {
+                    return@withContext ModelImportResult.Rejected(headerRejection)
+                }
                 if (declaredSizeBytes != null && copiedBytes != declaredSizeBytes) {
                     return@withContext ModelImportResult.Failed("Source size changed during import")
                 }
@@ -144,6 +153,40 @@ class ModelAssetStore(
             } finally {
                 if (stagingDirectory.exists()) stagingDirectory.deleteRecursively()
             }
+        }
+    }
+
+    private fun validateGgufHeader(file: File): RejectionReason? {
+        // llama.cpp v1.1.1 supports GGUF v2 and v3. This bounded preflight
+        // recognizes the header only; the native runtime must parse the full model.
+        val minimumHeaderBytes = 24L
+        if (file.length() < minimumHeaderBytes) return RejectionReason.INVALID_GGUF_HEADER
+
+        return try {
+            val header = ByteArray(minimumHeaderBytes.toInt())
+            RandomAccessFile(file, "r").use { it.readFully(header) }
+            if (!header.copyOfRange(0, 4).contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))) {
+                return RejectionReason.UNSUPPORTED_MODEL_FORMAT
+            }
+
+            val buffer = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+            val version = buffer.getInt(4)
+            val tensorCount = buffer.getLong(8)
+            val metadataCount = buffer.getLong(16)
+            val remainingBytes = file.length() - minimumHeaderBytes
+
+            if (version !in 2..3 || tensorCount <= 0 || metadataCount < 0) {
+                return RejectionReason.INVALID_GGUF_HEADER
+            }
+
+            // Bound declared record counts by the smallest possible serialized
+            // records before accepting them as a plausible GGUF header.
+            if (tensorCount > remainingBytes / 33L || metadataCount > remainingBytes / 14L) {
+                return RejectionReason.INVALID_GGUF_HEADER
+            }
+            null
+        } catch (_: java.io.IOException) {
+            RejectionReason.INVALID_GGUF_HEADER
         }
     }
 
