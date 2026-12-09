@@ -106,7 +106,7 @@ jobs:
       - name: Build isolated ARM64 diagnostic APK
         run: gradle -p android/llama-cpp-poc/probe-app :app:assembleDebug
 
-      - name: Verify arm64 ELF architecture and library set
+      - name: Verify arm64 ELF architecture, JNI exports, and dependency closure
         shell: bash
         run: |
           set -euo pipefail
@@ -114,18 +114,39 @@ jobs:
           READelf="${LLVM_BIN}/llvm-readelf"
           test -x "$READelf"
           mapfile -t LIBS < <(find android/llama-cpp-poc/output -type f -name '*.so' | sort)
-          test "${#LIBS[@]}" -ge 5
+          test "${#LIBS[@]}" -eq 5
+
           for library in "${LIBS[@]}"; do
             machine=$("$READelf" -h "$library" | awk -F: '/Machine:/ {gsub(/^[[:space:]]+/, "", $2); print $2}')
             echo "$library -> $machine"
             test "$machine" = "AArch64"
-            "$READelf" -d "$library" | grep -E 'NEEDED|SONAME' || true
           done
-          test -f android/llama-cpp-poc/output/lib/libllama.so
-          test -f android/llama-cpp-poc/output/lib/libggml.so
-          test -f android/llama-cpp-poc/output/lib/libggml-base.so
-          test -f android/llama-cpp-poc/output/lib/libggml-cpu.so
-          test -f android/llama-cpp-poc/output/lib/libvyron_llama_jni.so
+
+          LIB_DIR="android/llama-cpp-poc/output/lib"
+          test -f "$LIB_DIR/libllama.so"
+          test -f "$LIB_DIR/libggml.so"
+          test -f "$LIB_DIR/libggml-base.so"
+          test -f "$LIB_DIR/libggml-cpu.so"
+          JNI_BRIDGE="$LIB_DIR/libvyron_llama_jni.so"
+          test -f "$JNI_BRIDGE"
+
+          JNI_SYMBOLS=$("$READelf" --dyn-syms --wide "$JNI_BRIDGE")
+          grep -q 'Java_com_vyronai_mobile_inference_llamacpp_LlamaCppNativeBridge_nativeInitialize' <<< "$JNI_SYMBOLS"
+          grep -q 'Java_com_vyronai_mobile_inference_llamacpp_LlamaCppNativeBridge_nativeShutdown' <<< "$JNI_SYMBOLS"
+
+          for library in "${LIBS[@]}"; do
+            while IFS= read -r dependency; do
+              case "$dependency" in
+                libggml*.so|libllama.so|libvyron_llama_jni.so)
+                  test -f "$LIB_DIR/$dependency" || {
+                    echo "Missing packaged native dependency: $dependency (required by $library)" >&2
+                    exit 1
+                  }
+                  ;;
+              esac
+            done < <("$READelf" -d "$library" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p')
+          done
+
           if find android/llama-cpp-poc/output -type f -perm -111 | grep -q .; then
             echo "Unexpected executable in minimal runtime package" >&2
             exit 1
