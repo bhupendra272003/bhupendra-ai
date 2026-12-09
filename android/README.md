@@ -9,7 +9,7 @@ Native Android companion built with Kotlin and Jetpack Compose. This module is a
 - Encrypted local conversation storage using AES-256-GCM and Android Keystore-backed keys.
 - Explicit local history deletion, including erasure of the conversation encryption key.
 - User-selected model-file import into app-private storage, bounded by configured size/free-space limits.
-- SHA-256 integrity metadata and re-verification for imported model assets; model catalog entries reject malformed IDs and all directory, metadata, or payload symlink aliases, including links that remain inside app-private storage.
+- SHA-256 integrity metadata and re-verification for imported model assets; imports without an independently supplied publisher checksum are explicitly labelled `SELF_HASHED_UNVERIFIED`, while imports matching a user-supplied expected digest are labelled `EXPECTED_SHA256_MATCHED`. A digest match is not a digital signature or proof of publisher identity. Model catalog entries reject malformed IDs and all directory, metadata, or payload symlink aliases, including links that remain inside app-private storage.
 - Installed-model inventory and user-initiated model deletion.
 - Device diagnostics for Android API level, supported ABIs, available/total system RAM, and app-data filesystem storage, with a user-initiated copyable report; a runtime-readiness evaluator rejects invalid/negative measurements or model requirements instead of treating them as ready, and checks model ABI requirements against the device's full supported-ABI set rather than only its primary ABI.
 - A model/runtime compatibility contract that compares runtime identity, numeric version, model format, and device requirements before activation; it is metadata-only and does not load models or discover/install a runtime.
@@ -23,7 +23,7 @@ Native Android companion built with Kotlin and Jetpack Compose. This module is a
 - Always-listening microphone capture, wake-word detection, background recording, or an always-on service.
 - Autonomous Android actions or unrestricted device control.
 
-The model asset store verifies file integrity and keeps assets in private storage; it does **not** prove that a model is compatible with a runtime or load/execute it. Runtime activation requires a separately reviewed adapter and device benchmarks.
+The model asset store records a local SHA-256 for every import. Without an independent expected checksum, this detects later changes but does **not** establish provenance or authenticity. When an expected checksum is supplied, the import is accepted only if it matches; that match still depends on the user obtaining the checksum from a trustworthy source. The store keeps assets in private storage; it does **not** prove that a model is compatible with a runtime or load/execute it. Runtime activation requires a separately reviewed adapter and device benchmarks.
 
 ## Device constraints
 
