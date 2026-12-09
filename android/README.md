@@ -29,6 +29,10 @@ The model asset store verifies file integrity and keeps assets in private storag
 
 The first physical test target is an OPPO A16 with 4 GB RAM and 64 GB storage. Actual Android version, ABI, available RAM, and free storage must be read from the device before selecting a runtime/model. Do not assume that a model will fit or run acceptably based only on its file size.
 
+## Inference runtime evaluation
+
+The current Android runtime decision and device-specific benchmark gates are documented in [Android inference runtime evaluation](../docs/ANDROID_INFERENCE_RUNTIME_DECISION.md). No native inference dependency is enabled yet; the unavailable provider remains the safe default until physical-device validation passes.
+
 ## Build and test
 
 Requirements:
