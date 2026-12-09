@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "android/llama-cpp-poc/**"
+      - "android/app/src/main/java/com/vyronai/mobile/inference/llamacpp/**"
       - ".github/workflows/android-llama-cpp-arm64-poc.yml"
   workflow_dispatch:
 
@@ -62,6 +63,21 @@ jobs:
       - name: Install native runtime libraries
         run: cmake --install build-android-arm64 --prefix android/llama-cpp-poc/output --config Release
 
+      - name: Configure JNI bridge against pinned native libraries
+        run: |
+          cmake -S android/llama-cpp-poc/jni -B build-vyron-llama-jni \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 \
+            -DLLAMA_RUNTIME_DIR="$PWD/android/llama-cpp-poc/output/lib" \
+            -DLLAMA_INCLUDE_DIR="$PWD/third_party/llama.cpp/include"
+
+      - name: Build and package JNI bridge
+        run: |
+          cmake --build build-vyron-llama-jni --config Release --parallel 2 --target vyron_llama_jni
+          install -m 0644 build-vyron-llama-jni/lib/libvyron_llama_jni.so android/llama-cpp-poc/output/lib/libvyron_llama_jni.so
+
       - name: Verify arm64 ELF architecture and library set
         shell: bash
         run: |
@@ -70,7 +86,7 @@ jobs:
           READelf="${LLVM_BIN}/llvm-readelf"
           test -x "$READelf"
           mapfile -t LIBS < <(find android/llama-cpp-poc/output -type f -name '*.so' | sort)
-          test "${#LIBS[@]}" -ge 4
+          test "${#LIBS[@]}" -ge 5
           for library in "${LIBS[@]}"; do
             machine=$("$READelf" -h "$library" | awk -F: '/Machine:/ {gsub(/^[[:space:]]+/, "", $2); print $2}')
             echo "$library -> $machine"
@@ -81,6 +97,7 @@ jobs:
           test -f android/llama-cpp-poc/output/lib/libggml.so
           test -f android/llama-cpp-poc/output/lib/libggml-base.so
           test -f android/llama-cpp-poc/output/lib/libggml-cpu.so
+          test -f android/llama-cpp-poc/output/lib/libvyron_llama_jni.so
           if find android/llama-cpp-poc/output -type f -perm -111 | grep -q .; then
             echo "Unexpected executable in minimal runtime package" >&2
             exit 1
