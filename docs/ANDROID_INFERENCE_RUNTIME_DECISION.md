@@ -55,9 +55,24 @@ Sources:
 - https://docs.pytorch.org/executorch/stable/llm/run-on-android.html
 - https://github.com/pytorch/executorch/blob/main/LICENSE
 
+## Android 12 compatibility finding (verified against upstream v1.1.1)
+
+The upstream `examples/llama.android` app and its `:lib` module both declare `minSdk = 33`. This project targets Android API 26 and the supplied device is Android 12 / API 31. Therefore, **the upstream sample app/library cannot be dropped into this app unchanged**; Android 12 is below its declared minimum. The sample also uses a newer Android Gradle Plugin/Kotlin toolchain and NDK/CMake setup than this repository currently uses.
+
+The upstream lower-level CMake documentation separately shows a portable Android NDK build targeting `arm64-v8a` and Android API 28. That route is compatible with an API 31 device at the native platform level, but it requires this project to own and test its JNI bridge, native packaging, Kotlin lifecycle adapter, and cancellation/resource cleanup. Do not bypass the sample's minSdk requirement by editing its Gradle metadata without auditing all API-33-only calls.
+
+For reproducibility, the upstream latest release observed during this review is **v1.1.1**, tag target commit `1579b02545274244eb159d204218d8dfab37baf0`. Its root license is MIT and requires retaining the copyright and permission notice. Pin this exact tag/commit for any first prototype rather than tracking `master`; re-check the tag, license, transitive native dependencies, and sample API requirements before integrating.
+
+Sources:
+- https://github.com/ggml-org/llama.cpp/releases/tag/v1.1.1
+- https://raw.githubusercontent.com/ggml-org/llama.cpp/v1.1.1/examples/llama.android/app/build.gradle.kts
+- https://raw.githubusercontent.com/ggml-org/llama.cpp/v1.1.1/examples/llama.android/lib/build.gradle.kts
+- https://github.com/ggml-org/llama.cpp/blob/v1.1.1/docs/android.md
+- https://github.com/ggml-org/llama.cpp/blob/v1.1.1/LICENSE
+
 ## Decision
 
-Use **llama.cpp as the first isolated Android prototype candidate**, not as an approved production dependency yet. The reasons are its documented arm64 Android path, GGUF support, CPU-first option, and permissive MIT license. This is a format/build-path fit, not a claim that a particular model will perform well on this phone.
+Use **llama.cpp v1.1.1 as the first isolated Android prototype candidate**, but build its native core for API 28 / arm64-v8a and write a project-owned JNI/Kotlin adapter; do not import the upstream Android sample module unchanged. It is not an approved production dependency yet. The reasons are its documented arm64 Android path, GGUF support, CPU-first option, and permissive MIT license. This is a format/build-path fit, not a claim that a particular model will perform well on this phone.
 
 Do not add the native library to the shipping app until the following gates pass:
 
