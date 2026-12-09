@@ -35,7 +35,7 @@ jobs:
           git clone --depth 1 --branch v1.1.1 https://github.com/ggml-org/llama.cpp.git third_party/llama.cpp
           git -C third_party/llama.cpp rev-parse HEAD | tee llama-cpp-source-commit.txt
 
-      - name: Configure portable Android arm64 build
+      - name: Configure minimal portable Android arm64 runtime
         run: |
           cmake -S third_party/llama.cpp -B build-android-arm64 \
             -DCMAKE_BUILD_TYPE=Release \
@@ -47,15 +47,46 @@ jobs:
             -DGGML_LLAMAFILE=OFF \
             -DLLAMA_OPENSSL=OFF \
             -DLLAMA_BUILD_TESTS=OFF \
-            -DLLAMA_BUILD_EXAMPLES=ON
+            -DLLAMA_BUILD_COMMON=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_TOOLS=OFF \
+            -DLLAMA_BUILD_SERVER=OFF \
+            -DLLAMA_BUILD_APP=OFF \
+            -DLLAMA_BUILD_MTMD=OFF \
+            -DLLAMA_TOOLS_INSTALL=OFF \
+            -DBUILD_SHARED_LIBS=ON
 
-      - name: Build native inference CLI and libraries
-        run: cmake --build build-android-arm64 --config Release --parallel 2
+      - name: Build core inference libraries
+        run: cmake --build build-android-arm64 --config Release --parallel 2 --target llama
 
-      - name: Install native build
+      - name: Install native runtime libraries
         run: cmake --install build-android-arm64 --prefix android/llama-cpp-poc/output --config Release
 
-      - name: Record native artifact inventory
+      - name: Verify arm64 ELF architecture and library set
+        shell: bash
+        run: |
+          set -euo pipefail
+          LLVM_BIN="${ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          READelf="${LLVM_BIN}/llvm-readelf"
+          test -x "$READelf"
+          mapfile -t LIBS < <(find android/llama-cpp-poc/output -type f -name '*.so' | sort)
+          test "${#LIBS[@]}" -ge 4
+          for library in "${LIBS[@]}"; do
+            machine=$("$READelf" -h "$library" | awk -F: '/Machine:/ {gsub(/^[[:space:]]+/, "", $2); print $2}')
+            echo "$library -> $machine"
+            test "$machine" = "AArch64"
+            "$READelf" -d "$library" | grep -E 'NEEDED|SONAME' || true
+          done
+          test -f android/llama-cpp-poc/output/lib/libllama.so
+          test -f android/llama-cpp-poc/output/lib/libggml.so
+          test -f android/llama-cpp-poc/output/lib/libggml-base.so
+          test -f android/llama-cpp-poc/output/lib/libggml-cpu.so
+          if find android/llama-cpp-poc/output -type f -perm -111 | grep -q .; then
+            echo "Unexpected executable in minimal runtime package" >&2
+            exit 1
+          fi
+
+      - name: Record minimal runtime artifact inventory
         run: |
           find android/llama-cpp-poc/output -type f -printf '%P %s bytes\n' | sort | tee android/llama-cpp-poc/output-manifest.txt
           test -n "$(find android/llama-cpp-poc/output -type f)"
