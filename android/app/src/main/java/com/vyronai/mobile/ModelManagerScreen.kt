@@ -89,10 +89,11 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("MODEL MANAGER", style = MaterialTheme.typography.titleLarge, color = Color.White)
-            TextButton(onClick = onBack) { Text("Back") }
-        }
+        BrandPageHeader(
+            section = "Model manager",
+            subtitle = "Private on-device model files",
+            onBack = onBack
+        )
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17233B)), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("ON-DEVICE MODEL FILES", color = Color(0xFF70D6B2), style = MaterialTheme.typography.labelLarge)
