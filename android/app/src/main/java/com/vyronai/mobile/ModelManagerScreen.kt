@@ -48,9 +48,9 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
                     val result = repository.importDocument(uri, expectedSha256.trim().takeIf { it.isNotEmpty() })
                     status = when (result) {
                         is ModelImportResult.Imported -> if (result.metadata.status == "EXPECTED_SHA256_MATCHED") {
-                            "Imported ${result.metadata.displayName}. Supplied SHA-256 matched. Confirm it came from the official publisher; model authenticity, license, and runtime compatibility still need review."
+                            "Imported ${result.metadata.displayName}. GGUF v2/v3 header recognized and supplied SHA-256 matched. This is not a full model parse or digital signature; confirm publisher, license, and runtime compatibility."
                         } else {
-                            "Imported ${result.metadata.displayName}. A local SHA-256 was recorded, but no independent publisher checksum was supplied. File origin is unverified; license and runtime compatibility still need review."
+                            "Imported ${result.metadata.displayName}. GGUF v2/v3 header recognized and a local SHA-256 recorded, but file origin is unverified. Full model parsing, license, and runtime compatibility still need review."
                         }
                         is ModelImportResult.Rejected -> when (result.reason) {
                             RejectionReason.EMPTY_FILE -> "Rejected: selected file is empty."
@@ -58,6 +58,8 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
                             RejectionReason.INSUFFICIENT_STORAGE -> "Rejected: insufficient free space while preserving the 1 GiB reserve."
                             RejectionReason.INVALID_EXPECTED_SHA256 -> "Rejected: invalid expected SHA-256."
                             RejectionReason.SHA256_MISMATCH -> "Rejected: SHA-256 verification failed."
+                            RejectionReason.UNSUPPORTED_MODEL_FORMAT -> "Rejected: only GGUF model files are accepted by this importer."
+                            RejectionReason.INVALID_GGUF_HEADER -> "Rejected: GGUF header is truncated, unsupported, or structurally implausible."
                         }
                         is ModelImportResult.Failed -> "Import failed: ${result.message}"
                     }
