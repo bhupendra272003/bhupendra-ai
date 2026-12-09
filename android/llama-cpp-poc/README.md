@@ -11,6 +11,7 @@ The supplied VYRON diagnostics reported Android 12 / API 31, arm64-v8a support, 
 - Upstream: https://github.com/ggml-org/llama.cpp
 - Release tag: v1.1.1
 - Build target: Android NDK, arm64-v8a, API 28
+- Standalone diagnostic app minimum SDK: API 28, aligned with the native libraries' Android API baseline.
 - Portable baseline: GGML_NATIVE=OFF, GGML_OPENMP=OFF, GGML_LLAMAFILE=OFF, LLAMA_OPENSSL=OFF
 - Build scope: core `llama` shared library and its GGML dependencies only
 - Disabled: common utilities, examples, tools, server, unified CLI, tests, and MTMD
@@ -24,6 +25,8 @@ The upstream CMake project exposes separate build switches for optional tools, e
 - `LlamaCppNativeBridge.kt` declares the JNI methods used by the probe.
 - `LlamaCppRuntimeProbe` loads libraries only when explicitly invoked, in dependency order.
 - The native probe initializes llama.cpp's backend and returns its system-information string; shutdown releases the backend.
+- Runtime exceptions during backend initialization are converted into an explicit unavailable result so the diagnostic screen can show a failure instead of remaining in a loading state.
+- If JNI cannot allocate the system-information return string, the native bridge frees the backend before returning failure.
 - The probe does not open a model, accept prompts, or generate tokens.
 - The diagnostic screen provides a copyable device test report with device/OS/ABI details, initialization and shutdown results, native system information, and explicit model/inference NOT TESTED labels.
 - The initialize and shutdown controls are disabled while each operation is running to prevent overlapping user actions.
