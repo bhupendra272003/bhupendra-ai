@@ -107,3 +107,59 @@ def test_bridge_operations_require_an_admin_token() -> None:
             client.bridge_clients(" ")
     finally:
         client.close()
+
+def test_workflow_client_methods_use_validated_ids_and_expected_routes() -> None:
+    workflow_id = "12345678-1234-5678-1234-567812345678"
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.method == "GET" and request.url.path.endswith("/events"):
+            return httpx.Response(200, json={"events": []})
+        return httpx.Response(200, json={"status": "ok"})
+
+    client = make_client(handler)
+    try:
+        assert client.get_workflow(workflow_id)["status"] == "ok"
+        assert client.get_workflow_events(workflow_id, limit=7)["events"] == []
+        assert client.approve_workflow(workflow_id)["status"] == "ok"
+        assert client.run_workflow_step(workflow_id, "draft", "Keep it concise.")["status"] == "ok"
+        assert client.cancel_workflow(workflow_id)["status"] == "ok"
+    finally:
+        client.close()
+
+    assert [request.method for request in seen] == ["GET", "GET", "POST", "POST", "POST"]
+    assert seen[0].url.path == f"/api/v1/agents/workflows/{workflow_id}"
+    assert seen[1].url.path == f"/api/v1/agents/workflows/{workflow_id}/events"
+    assert seen[1].url.params["limit"] == "7"
+    assert seen[2].read() == b'{"approved":true}'
+    assert seen[3].url.path.endswith("/steps/draft/run")
+    assert seen[3].read() == b'{"additional_context":"Keep it concise."}'
+    assert seen[4].url.path.endswith(f"/{workflow_id}/cancel")
+    assert seen[4].read() == b"{}"
+
+
+def test_workflow_client_rejects_invalid_ids_and_event_limits_before_request() -> None:
+    requested = []
+    client = make_client(
+        lambda request: requested.append(request) or httpx.Response(200, json={})
+    )
+    try:
+        with pytest.raises(APIError, match="workflow ID"):
+            client.get_workflow("../health")
+        with pytest.raises(APIError, match="step ID"):
+            client.run_workflow_step(
+                "12345678-1234-5678-1234-567812345678", "../cancel"
+            )
+        with pytest.raises(APIError, match="event limit"):
+            client.get_workflow_events(
+                "12345678-1234-5678-1234-567812345678", limit=501
+            )
+        with pytest.raises(APIError, match="4000 characters"):
+            client.run_workflow_step(
+                "12345678-1234-5678-1234-567812345678", "draft", "x" * 4001
+            )
+    finally:
+        client.close()
+    assert requested == []
+
