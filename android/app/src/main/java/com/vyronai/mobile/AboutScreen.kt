@@ -21,9 +21,11 @@ fun AboutScreen(onBack: () -> Unit) {
         modifier = Modifier.fillMaxSize().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        TextButton(onClick = onBack) { Text("Back") }
-        Text("ABOUT VYRON AI", color = Color(0xFFF1E4C4))
-        Text("A BCR GROUP PRODUCT", color = Color(0xFFD9B875))
+        BrandPageHeader(
+            section = "About VYRON AI",
+            subtitle = "A BCR GROUP product",
+            onBack = onBack
+        )
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF17233B))
