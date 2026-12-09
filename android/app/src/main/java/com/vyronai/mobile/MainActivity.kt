@@ -28,6 +28,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,7 +68,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { var showModels by remember { mutableStateOf(false) }; var showDiagnostics by remember { mutableStateOf(false) }; var showAbout by remember { mutableStateOf(false) }; when { showModels -> ModelManagerScreen(applicationContext) { showModels = false }; showDiagnostics -> DeviceDiagnosticsScreen(applicationContext) { showDiagnostics = false }; showAbout -> AboutScreen { showAbout = false }; else -> VyronMobileShell(onOpenModels = { showModels = true }, onOpenDiagnostics = { showDiagnostics = true }, onOpenAbout = { showAbout = true }) } } }
+        setContent {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFFD9B875),
+                    onPrimary = Color(0xFF0B1020),
+                    secondary = Color(0xFF70D6B2),
+                    onSecondary = Color(0xFF0B1020),
+                    background = Color(0xFF0B1020),
+                    onBackground = Color(0xFFF4F2EA),
+                    surface = Color(0xFF17233B),
+                    onSurface = Color(0xFFF4F2EA),
+                    surfaceVariant = Color(0xFF202F49),
+                    onSurfaceVariant = Color(0xFFD4DDF0)
+                )
+            ) { var showModels by remember { mutableStateOf(false) }; var showDiagnostics by remember { mutableStateOf(false) }; var showAbout by remember { mutableStateOf(false) }; when { showModels -> ModelManagerScreen(applicationContext) { showModels = false }; showDiagnostics -> DeviceDiagnosticsScreen(applicationContext) { showDiagnostics = false }; showAbout -> AboutScreen { showAbout = false }; else -> VyronMobileShell(onOpenModels = { showModels = true }, onOpenDiagnostics = { showDiagnostics = true }, onOpenAbout = { showAbout = true }) } } }
     }
 }
 
