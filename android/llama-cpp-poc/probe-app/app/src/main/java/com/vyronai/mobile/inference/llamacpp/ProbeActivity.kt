@@ -1,6 +1,9 @@
 package com.vyronai.mobile.inference.llamacpp
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
@@ -16,13 +19,19 @@ class ProbeActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var initializeButton: Button
     private lateinit var shutdownButton: Button
+    private lateinit var copyReportButton: Button
+
+    private var initializationStatus = "NOT RUN"
+    private var shutdownStatus = "NOT RUN"
+    private var nativeSystemInfo = "Not available"
+    private var lastError = "None"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         status = TextView(this).apply {
-            textSize = 15f
-            text = "Not initialized. No model loaded."
+            textSize = 14f
+            setTextIsSelectable(true)
             setPadding(24, 24, 24, 24)
         }
         initializeButton = Button(this).apply {
@@ -33,6 +42,10 @@ class ProbeActivity : Activity() {
             text = "Shutdown backend"
             isEnabled = false
             setOnClickListener { shutdownBackend() }
+        }
+        copyReportButton = Button(this).apply {
+            text = "Copy device test report"
+            setOnClickListener { copyReport() }
         }
 
         val content = LinearLayout(this).apply {
@@ -56,39 +69,95 @@ class ProbeActivity : Activity() {
             })
             addView(initializeButton)
             addView(shutdownButton)
+            addView(copyReportButton)
             addView(status)
         }
         setContentView(ScrollView(this).apply { addView(content) })
+        refreshReport()
     }
 
     private fun initializeBackend() {
         initializeButton.isEnabled = false
+        shutdownButton.isEnabled = false
         status.text = "Loading native libraries and initializing backend…"
         executor.execute {
             val result = LlamaCppRuntimeProbe.initialize()
             runOnUiThread {
                 when (result) {
                     is LlamaCppRuntimeProbeResult.Available -> {
-                        status.text = "SUCCESS — backend initialized.\n\n${result.systemInfo}\n\nNo model was loaded; inference has not been tested."
+                        initializationStatus = "PASS"
+                        shutdownStatus = "PENDING"
+                        nativeSystemInfo = result.systemInfo
+                        lastError = "None"
                         shutdownButton.isEnabled = true
                     }
                     is LlamaCppRuntimeProbeResult.Unavailable -> {
-                        status.text = "FAILED — ${result.reason}"
+                        initializationStatus = "FAIL"
+                        shutdownStatus = "NOT RUN"
+                        lastError = result.reason
                         shutdownButton.isEnabled = false
                     }
                 }
-                initializeButton.isEnabled = true
+                initializeButton.isEnabled = result is LlamaCppRuntimeProbeResult.Unavailable
+                refreshReport()
             }
         }
     }
 
     private fun shutdownBackend() {
+        initializeButton.isEnabled = false
         shutdownButton.isEnabled = false
+        status.text = "Shutting down native backend…"
         executor.execute {
-            LlamaCppRuntimeProbe.shutdown()
-            runOnUiThread { status.text = "Backend shut down. No model was loaded." }
+            try {
+                LlamaCppRuntimeProbe.shutdown()
+                runOnUiThread {
+                    shutdownStatus = "PASS"
+                    initializeButton.isEnabled = true
+                    shutdownButton.isEnabled = false
+                    refreshReport()
+                }
+            } catch (error: LinkageError) {
+                showShutdownFailure(error)
+            } catch (error: RuntimeException) {
+                showShutdownFailure(error)
+            }
         }
     }
+
+    private fun showShutdownFailure(error: Throwable) {
+        runOnUiThread {
+            shutdownStatus = "FAIL"
+            lastError = error.message ?: error.javaClass.simpleName
+            initializeButton.isEnabled = false
+            shutdownButton.isEnabled = true
+            refreshReport()
+        }
+    }
+
+    private fun copyReport() {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("VYRON native runtime test", buildReport()))
+        status.text = buildReport() + "\n\nReport copied to clipboard."
+    }
+
+    private fun refreshReport() {
+        status.text = buildReport()
+    }
+
+    private fun buildReport(): String = listOf(
+        "VYRON AI — Native Runtime Device Test",
+        "Device: ${Build.MANUFACTURER} ${Build.MODEL}",
+        "Android: ${Build.VERSION.RELEASE ?: "Unknown"} (API ${Build.VERSION.SDK_INT})",
+        "Supported ABIs: ${Build.SUPPORTED_ABIS.joinToString().ifBlank { "Unknown" }}",
+        "Native libraries + backend initialization: $initializationStatus",
+        "Backend shutdown: $shutdownStatus",
+        "Model loading: NOT TESTED — no model was opened",
+        "Token generation: NOT TESTED",
+        "llama.cpp system info: $nativeSystemInfo",
+        "Last error: $lastError",
+        "Note: A PASS confirms only native library loading and backend init/shutdown on this device. It does not prove model compatibility, model loading, inference, performance, or production readiness."
+    ).joinToString("\n")
 
     override fun onDestroy() {
         executor.execute { LlamaCppRuntimeProbe.shutdown() }
