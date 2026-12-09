@@ -8,6 +8,7 @@ import android.widget.Toast
 import android.os.Build
 import android.os.StatFs
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,7 +47,7 @@ fun DeviceDiagnosticsScreen(context: Context, onBack: () -> Unit) {
     LaunchedEffect(context) { refreshDiagnostics() }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(18.dp),
+        modifier = Modifier.fillMaxSize().background(Color(0xFF0B1020)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         BrandPageHeader(
