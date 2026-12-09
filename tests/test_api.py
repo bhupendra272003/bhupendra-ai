@@ -616,3 +616,62 @@ def test_tool_policy_rejects_malformed_metadata(monkeypatch) -> None:
             assert "metadata is invalid" in str(exc)
     finally:
         TOOL_CATALOG["list_workspace_files"]["risk"] = original
+
+def test_workflow_can_be_cancelled_and_cannot_resume(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+    with TestClient(app) as client:
+        created = client.post("/api/v1/agents/workflows", json=_sample_plan())
+        workflow_id = created.json()["workflow_id"]
+
+        cancelled = client.post(f"/api/v1/agents/workflows/{workflow_id}/cancel")
+        state = client.get(f"/api/v1/agents/workflows/{workflow_id}")
+        events = client.get(f"/api/v1/agents/workflows/{workflow_id}/events")
+        approve_after_cancel = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/approve", json={"approved": True}
+        )
+        cancel_again = client.post(f"/api/v1/agents/workflows/{workflow_id}/cancel")
+        run_after_cancel = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/research/run", json={}
+        )
+
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
+    assert state.json()["workflow"]["status"] == "cancelled"
+    assert [event["event_type"] for event in events.json()["events"]] == [
+        "created", "cancelled"
+    ]
+    assert approve_after_cancel.status_code == 409
+    assert cancel_again.status_code == 409
+    assert run_after_cancel.status_code == 409
+
+
+def test_workflow_cancellation_is_rejected_while_a_step_is_running(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+    with TestClient(app) as client:
+        created = client.post("/api/v1/agents/workflows", json=_sample_plan())
+        workflow_id = created.json()["workflow_id"]
+        approved = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/approve", json={"approved": True}
+        )
+        assert approved.status_code == 200
+
+        with sqlite3.connect(tmp_path / "data" / "vyron.db") as connection:
+            connection.execute(
+                "UPDATE workflows SET status='running' WHERE id=?", (workflow_id,)
+            )
+            connection.execute(
+                "UPDATE workflow_steps SET status='running' "
+                "WHERE workflow_id=? AND step_id='research'",
+                (workflow_id,),
+            )
+
+        cancelled = client.post(f"/api/v1/agents/workflows/{workflow_id}/cancel")
+        state = client.get(f"/api/v1/agents/workflows/{workflow_id}")
+
+    assert cancelled.status_code == 409
+    assert "step is running" in cancelled.json()["detail"].lower()
+    assert state.json()["workflow"]["status"] == "running"
+    assert state.json()["steps"][0]["status"] == "running"
+
