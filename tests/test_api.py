@@ -163,6 +163,35 @@ def test_ollama_provider_is_selected_by_default(tmp_path: Path, monkeypatch) -> 
     assert captured["prompt"] == "hello"
 
 
+
+def test_local_chat_failure_never_falls_back_to_cloud(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+    monkeypatch.setattr(app_module.settings, "cloud_enabled", True)
+    monkeypatch.setattr(app_module.settings, "openai_api_key", "test-key")
+
+    class BrokenOllama:
+        def __init__(self, base_url: str, model: str) -> None:
+            pass
+
+        async def chat(self, message: str) -> str:
+            raise RuntimeError("local model unavailable")
+
+    class ForbiddenCloud:
+        def __init__(self, **kwargs) -> None:
+            raise AssertionError("A local failure must never trigger cloud fallback")
+
+    monkeypatch.setattr(app_module, "OllamaProvider", BrokenOllama)
+    monkeypatch.setattr(app_module, "OpenAIResponsesProvider", ForbiddenCloud)
+
+    with TestClient(app) as client:
+        response = client.post("/api/v1/chat", json={"message": "keep this local"})
+
+    assert response.status_code == 502
+    assert "AI provider error" in response.json()["detail"]
+    with sqlite3.connect(tmp_path / "data" / "vyron.db") as connection:
+        rows = connection.execute("SELECT role, content FROM messages").fetchall()
+    assert rows == [("user", "keep this local")]
+
 def test_memory_search_is_persistent_and_conversation_scoped(tmp_path: Path) -> None:
     db = tmp_path / "vyron.db"
     init_database(db)
