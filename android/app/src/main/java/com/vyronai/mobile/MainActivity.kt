@@ -158,24 +158,27 @@ private fun VyronMobileShell(
             modifier = Modifier.fillMaxSize().padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Image(
-                        painter = painterResource(id = R.drawable.bcr_group_logo),
-                        contentDescription = "BCR Group crowned shield and twin-lion logo",
-                        modifier = Modifier.size(width = 112.dp, height = 90.dp),
-                        contentScale = ContentScale.Fit
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("VYRON AI", color = Color(0xFFF4F7FF), fontSize = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Text("A BCR GROUP PRODUCT", color = Color(0xFFD9B875), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                        Text("PRIVATE • OFFLINE-FIRST AI ASSISTANT", color = Color(0xFF8EA2C9), fontSize = 9.sp, letterSpacing = 1.sp)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(onClick = onOpenModels, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Models") }
-                    Button(onClick = onOpenDiagnostics, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("Device") }
-                    Button(onClick = onOpenAbout, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))) { Text("About") }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BrandHeader()
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onOpenModels,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))
+                    ) { Text("Models") }
+                    Button(
+                        onClick = onOpenDiagnostics,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))
+                    ) { Text("Device") }
+                    Button(
+                        onClick = onOpenAbout,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B59))
+                    ) { Text("About") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
@@ -264,22 +267,35 @@ private fun VyronMobileShell(
                 }
             }
 
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17233B)), shape = RoundedCornerShape(16.dp)) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("OFFLINE APP SHELL", color = Color(0xFF70D6B2), fontWeight = FontWeight.Bold)
-                    Text("No network permission is declared. AI model: not installed. This build tests the native interface and local history.", color = Color(0xFFD4DDF0), fontSize = 12.sp)
-                    Text(storageNotice, color = Color(0xFFD9B875), fontSize = 11.sp)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF17233B)),
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(8.dp).background(Color(0xFFD9B875), CircleShape))
+                        Text("EARLY ACCESS BUILD", color = Color(0xFFD9B875), fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 1.2.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text("AI RUNTIME PENDING", color = Color(0xFFFFD18A), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("Your private AI workspace", color = Color(0xFFF4F2EA), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Local chat interface and encrypted conversation history are ready. On-device model inference is not enabled yet.", color = Color(0xFFD4DDF0), fontSize = 12.sp)
+                    Text(storageNotice, color = Color(0xFF70D6B2), fontSize = 11.sp)
                 }
             }
 
             if (messages.isEmpty()) {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF18243A))) {
-                    Text(
-                        "Welcome to VYRON AI. Start a conversation; your messages will be encrypted and saved on this device.",
-                        modifier = Modifier.padding(14.dp),
-                        color = Color(0xFFD4DDF0),
-                        fontSize = 13.sp
-                    )
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF18243A)),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("WELCOME TO VYRON", color = Color(0xFFD9B875), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                        Text("A smarter space, built around your privacy.", color = Color(0xFFF4F2EA), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Start a conversation below. Your messages stay on this device and are encrypted in local history.", color = Color(0xFFD4DDF0), fontSize = 12.sp)
+                    }
                 }
             }
             LazyColumn(
