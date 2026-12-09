@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -37,8 +38,15 @@ class ProbeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(20, 24, 20, 24)
+            addView(ImageView(this@ProbeActivity).apply {
+                setImageResource(R.drawable.bcr_group_logo)
+                contentDescription = "BCR GROUP official company logo"
+                adjustViewBounds = true
+                maxHeight = 220
+                setPadding(8, 8, 8, 16)
+            })
             addView(TextView(this@ProbeActivity).apply {
-                text = "BCR GROUP • VYRON AI"
+                text = "VYRON AI"
                 textSize = 20f
             })
             addView(TextView(this@ProbeActivity).apply {
