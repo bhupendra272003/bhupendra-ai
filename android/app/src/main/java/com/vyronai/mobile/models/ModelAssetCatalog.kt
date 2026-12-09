@@ -104,7 +104,14 @@ class ModelAssetCatalog(private val modelsDirectory: File) {
             if (size <= 0 || modelFile.length() != size || !SHA256_PATTERN.matches(digest)) return null
             ModelAssetMetadata(
                 id, properties.getProperty("display_name") ?: "Imported model",
-                size, digest, installedAt, properties.getProperty("status") ?: "UNKNOWN"
+                size, digest, installedAt,
+                if (properties.getProperty("status") == "EXPECTED_SHA256_MATCHED") {
+                    "EXPECTED_SHA256_MATCHED"
+                } else {
+                    // Older metadata called a locally calculated digest "VERIFIED".
+                    // That records an integrity baseline, not independent provenance.
+                    "SELF_HASHED_UNVERIFIED"
+                }
             )
         } catch (_: Exception) { null }
     }
