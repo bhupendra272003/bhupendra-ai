@@ -1,6 +1,7 @@
 package com.vyronai.mobile
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +19,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(20.dp),
+        modifier = Modifier.fillMaxSize().background(Color(0xFF0B1020)).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         BrandPageHeader(
