@@ -41,7 +41,15 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
             busy = true
             status = "Importing and verifying selected file…"
             scope.launch {
-                val result = repository.importDocument(uri)
+                val result = try {
+                    repository.importDocument(uri)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    ModelImportResult.Failed("Android could not access or import the selected file. Try selecting it again.")
+                } finally {
+                    busy = false
+                }
                 status = when (result) {
                     is ModelImportResult.Imported -> "Imported ${result.metadata.displayName}. File integrity recorded; runtime compatibility is not yet tested."
                     is ModelImportResult.Rejected -> when (result.reason) {
@@ -54,7 +62,6 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
                     is ModelImportResult.Failed -> "Import failed: ${result.message}"
                 }
                 refresh()
-                busy = false
             }
         }
     }
@@ -109,15 +116,22 @@ fun ModelManagerScreen(context: Context, onBack: () -> Unit) {
                                 onClick = {
                                     verifyingModelId = model.id
                                     scope.launch {
-                                        val verification = catalog.verify(model)
-                                        status = when (verification) {
-                                            ModelAssetVerification.VERIFIED -> "Integrity check passed for " + model.displayName + ". This confirms file bytes only, not model authenticity or runtime compatibility."
-                                            ModelAssetVerification.MISSING -> "Integrity check failed: model file is missing."
-                                            ModelAssetVerification.SIZE_MISMATCH -> "Integrity check failed: file size differs from recorded metadata."
-                                            ModelAssetVerification.HASH_MISMATCH -> "Integrity check failed: SHA-256 mismatch. Do not use this file."
-                                            ModelAssetVerification.INVALID_ASSET -> "Integrity check could not safely validate this asset."
+                                        try {
+                                            val verification = catalog.verify(model)
+                                            status = when (verification) {
+                                                ModelAssetVerification.VERIFIED -> "Integrity check passed for " + model.displayName + ". This confirms file bytes only, not model authenticity or runtime compatibility."
+                                                ModelAssetVerification.MISSING -> "Integrity check failed: model file is missing."
+                                                ModelAssetVerification.SIZE_MISMATCH -> "Integrity check failed: file size differs from recorded metadata."
+                                                ModelAssetVerification.HASH_MISMATCH -> "Integrity check failed: SHA-256 mismatch. Do not use this file."
+                                                ModelAssetVerification.INVALID_ASSET -> "Integrity check could not safely validate this asset."
+                                            }
+                                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            status = "Integrity verification could not be completed. Try again."
+                                        } finally {
+                                            verifyingModelId = null
                                         }
-                                        verifyingModelId = null
                                     }
                                 }
                             ) { Text(if (verifyingModelId == model.id) "Verifying…" else "Verify integrity") }
