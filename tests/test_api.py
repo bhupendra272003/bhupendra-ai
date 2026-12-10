@@ -602,6 +602,42 @@ def test_workflow_event_api_records_local_agent_failure_and_retry_state(
     ]
 
 
+def test_workflow_recovers_from_malformed_local_provider_response(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(app_module.settings, "data_dir", tmp_path / "data")
+
+    class MalformedOllama:
+        def __init__(self, base_url: str, model: str) -> None:
+            pass
+
+        async def chat(self, message: str) -> str:
+            raise ValueError("invalid JSON returned by local provider")
+
+    monkeypatch.setattr(app_module, "OllamaProvider", MalformedOllama)
+    with TestClient(app) as client:
+        created = client.post("/api/v1/agents/workflows", json=_sample_plan())
+        workflow_id = created.json()["workflow_id"]
+        approved = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/approve",
+            json={"approved": True},
+        )
+        failed = client.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/research/run",
+            json={},
+        )
+        state = client.get(f"/api/v1/agents/workflows/{workflow_id}")
+        events = client.get(f"/api/v1/agents/workflows/{workflow_id}/events")
+
+    assert approved.status_code == 200
+    assert failed.status_code == 502
+    assert state.json()["workflow"]["status"] == "approved"
+    assert state.json()["steps"][0]["status"] == "pending"
+    assert [event["event_type"] for event in events.json()["events"]] == [
+        "created", "approved", "step_started", "step_failed"
+    ]
+
+
 def test_tool_policy_rejects_malformed_metadata(monkeypatch) -> None:
     from vyron.tools import ToolExecutionError, get_tool_policy
     from vyron.tools.registry import TOOL_CATALOG
