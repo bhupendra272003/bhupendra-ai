@@ -227,7 +227,7 @@ class ModelAssetStoreTest {
         val root = temporaryDirectory()
         try {
             // The file has room for one minimum tensor record, but not
-            // an additional tensor record plus two minimum metadata records.
+            // two minimum metadata records after that tensor record.
             val bytes = ggufFixture().also {
                 ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putLong(16, 2L)
             }
