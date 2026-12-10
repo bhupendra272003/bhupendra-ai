@@ -222,4 +222,21 @@ class ModelAssetStoreTest {
             root.deleteRecursively()
         }
     }
+    @Test
+    fun rejectsCombinedTensorAndMetadataCountsThatCannotFitGgufHeader() = runTest {
+        val root = temporaryDirectory()
+        try {
+            // The file has room for one minimum tensor record, but not
+            // an additional tensor record plus two minimum metadata records.
+            val bytes = ggufFixture().also {
+                ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putLong(16, 2L)
+            }
+            val result = ModelAssetStore(root, 1024, 0)
+                .import(ByteArrayInputStream(bytes), "combined-counts.gguf")
+            assertEquals(ModelImportResult.Rejected(RejectionReason.INVALID_GGUF_HEADER), result)
+            assertTrue(root.listFiles().orEmpty().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }
