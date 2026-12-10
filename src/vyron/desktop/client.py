@@ -45,6 +45,62 @@ class VYRONClient:
             "DELETE", f"/api/v1/integrations/bridge/clients/{client_id}", admin_token
         )
 
+    @staticmethod
+    def _validate_workflow_id(workflow_id: str) -> str:
+        value = workflow_id.strip()
+        if not re.fullmatch(
+            r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+            r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+            value,
+        ):
+            raise APIError("A valid workflow ID is required.")
+        return value
+
+    @staticmethod
+    def _validate_workflow_step_id(step_id: str) -> str:
+        value = step_id.strip()
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,39}", value):
+            raise APIError("A valid workflow step ID is required.")
+        return value
+
+    def get_workflow(self, workflow_id: str) -> dict[str, Any]:
+        workflow_id = self._validate_workflow_id(workflow_id)
+        return self.get(f"/api/v1/agents/workflows/{workflow_id}")
+
+    def get_workflow_events(
+        self, workflow_id: str, limit: int = 100
+    ) -> dict[str, Any]:
+        workflow_id = self._validate_workflow_id(workflow_id)
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise APIError("Workflow event limit must be an integer between 1 and 500.")
+        return self.get(
+            f"/api/v1/agents/workflows/{workflow_id}/events",
+            params={"limit": limit},
+        )
+
+    def approve_workflow(self, workflow_id: str) -> dict[str, Any]:
+        workflow_id = self._validate_workflow_id(workflow_id)
+        return self.post(
+            f"/api/v1/agents/workflows/{workflow_id}/approve",
+            {"approved": True},
+        )
+
+    def run_workflow_step(
+        self, workflow_id: str, step_id: str, additional_context: str = ""
+    ) -> dict[str, Any]:
+        workflow_id = self._validate_workflow_id(workflow_id)
+        step_id = self._validate_workflow_step_id(step_id)
+        if not isinstance(additional_context, str) or len(additional_context) > 4000:
+            raise APIError("Workflow additional context must be text of at most 4000 characters.")
+        return self.post(
+            f"/api/v1/agents/workflows/{workflow_id}/steps/{step_id}/run",
+            {"additional_context": additional_context},
+        )
+
+    def cancel_workflow(self, workflow_id: str) -> dict[str, Any]:
+        workflow_id = self._validate_workflow_id(workflow_id)
+        return self.post(f"/api/v1/agents/workflows/{workflow_id}/cancel", {})
+
     def _bridge_request(
         self, method: str, path: str, admin_token: str, **kwargs: Any
     ) -> dict[str, Any]:

@@ -13,7 +13,7 @@ The Android shell currently declares minSdk 26, compileSdk 35, and targetSdk 35.
 
 ### 1. LiteRT-LM (preferred candidate for a Kotlin-first prototype)
 
-Google's current LiteRT-LM documentation lists Kotlin as stable and specifically positions it for native Android applications. Its Android setup documentation currently lists Android API 24+ and a Kotlin Android dependency. LiteRT-LM provides LLM-oriented orchestration, including conversational generation and streaming, on top of LiteRT.
+Google's current LiteRT-LM documentation lists Kotlin as stable and specifically positions it for native Android applications. Its Android guide documents the litertlm-android Maven artifact, .litertlm model files, CPU/GPU/NPU backends, and Kotlin Flow streaming. The current guide does not state a minimum Android API level for the LiteRT-LM artifact; verify the pinned artifact's manifest/minSdk before adopting it.
 
 **Advantages**
 - Native Kotlin API aligns with the existing Jetpack Compose app.
@@ -22,7 +22,7 @@ Google's current LiteRT-LM documentation lists Kotlin as stable and specifically
 - A documented path for CPU/GPU acceleration, subject to device/backend support.
 
 **Risks / validation required**
-- Confirm exact dependency coordinates and a pinned release before implementation.
+- Confirm exact dependency coordinates and a pinned release before implementation. Do not use a floating latest.release version in the app build.
 - Confirm the selected model format and supported model architecture.
 - Verify whether the target phone's GPU/backend is supported; CPU fallback must remain available.
 - Benchmark memory peak, token generation speed, startup time, battery, and thermal throttling on the actual phone.
@@ -64,12 +64,39 @@ This is a direction for a prototype, not a final runtime selection. Do not add a
 
 ## Implementation boundary for the next milestone
 
-The next code milestone should add a runtime-neutral provider contract and a fake provider test, not inference itself. A later isolated prototype can integrate the selected LiteRT-LM release behind that contract. Keep the app's current no-INTERNET-permission posture until a separately reviewed laptop-companion feature is ready.
+The runtime-neutral InferenceProvider contract already exists, and the shipped UnavailableInferenceProvider remains the safe default. The next code milestone is a coordinated, isolated Android toolchain compatibility experiment; only after it passes CI should a separate proof-of-concept integrate a pinned LiteRT-LM release behind the existing contract. Keep the app's current no-INTERNET-permission posture until a separately reviewed laptop-companion feature is ready.
+
+## Updated compatibility and license review — 2026-12-09
+
+### Toolchain compatibility is the immediate blocker
+
+The app currently uses Kotlin Android and Compose compiler plugins 2.0.21. The current upstream LiteRT-LM Kotlin getting-started guide states:
+
+- LiteRT-LM Android artifacts 0.17.0, 0.17.1, 0.18.0 and 0.18.1 carry Kotlin metadata 2.4.0 and require a consuming Kotlin compiler 2.3 or newer.
+- Artifact 0.16.1 carries Kotlin metadata 2.3.0 and requires Kotlin 2.2 or newer.
+- Therefore, neither documented artifact line is compatible with this repository's current Kotlin 2.0.21 toolchain. Do not add either dependency now, and do not use a floating latest.release version.
+
+A later integration requires a coordinated, isolated upgrade of Kotlin, the Compose compiler plugin, Android Gradle Plugin, Gradle wrapper, and JDK compatibility. Upgrade compatibility must be proven by CI before adding the runtime. The current repository has no Gradle version catalog; keep any future dependency pinned in the app build file or introduce a catalog as a separate reviewed change.
+
+### License review
+
+- LiteRT-LM runtime source: upstream repository LICENSE is Apache License 2.0. Preserve required notices and review transitive native dependencies before redistribution.
+- llama.cpp runtime source: upstream repository LICENSE is MIT. Preserve the copyright and permission notice in redistributed copies/substantial portions.
+- Model files: runtime licensing does not grant model weights rights. Each selected model's own license, usage restrictions, attribution, and redistribution terms must be reviewed independently.
+
+### Updated recommendation
+
+Keep LiteRT-LM as the first Kotlin-first proof-of-concept candidate, but do not integrate it into this branch's production Android app yet. The Kotlin compiler mismatch is concrete, while the target phone's available memory, ABI, GPU support, and sustained thermal performance remain unmeasured. Keep llama.cpp as the alternative if its GGUF ecosystem or device performance proves more suitable after the same device and license gates.
+
+The next implementation step is a separately isolated toolchain compatibility experiment, not a production runtime dependency. Keep UnavailableInferenceProvider as the shipped default until a runtime prototype builds, runs offline on the actual device, survives low-memory/cancellation tests, and meets measured performance thresholds.
 
 ## Primary references
 
 - Android on-device AI overview: https://developer.android.com/ai/custom
 - LiteRT-LM overview and Kotlin API status: https://developers.google.com/edge/litert-lm/overview
+- LiteRT-LM Android setup and current Kotlin metadata compatibility notes: https://github.com/google-ai-edge/LiteRT-LM/blob/main/docs/api/kotlin/getting_started.md
+- LiteRT-LM upstream Apache-2.0 license: https://github.com/google-ai-edge/LiteRT-LM/blob/main/LICENSE
+- llama.cpp upstream MIT license: https://github.com/ggml-org/llama.cpp/blob/master/LICENSE
 - LiteRT getting started and Android package guidance: https://developers.google.com/edge/litert/overview
 - llama.cpp Android documentation: https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
 - MediaPipe LLM Inference migration notice: https://ai.google.dev/edge/mediapipe/solutions/genai/llm_inference/android

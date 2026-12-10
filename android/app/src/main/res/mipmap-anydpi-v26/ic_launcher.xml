@@ -1,5 +1,5 @@
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/vyron_launcher_background" />
     <foreground android:drawable="@drawable/bcr_group_logo" />
-    <monochrome android:drawable="@drawable/vyron_launcher_monochrome" />
+    <monochrome android:drawable="@drawable/bcr_group_logo" />
 </adaptive-icon>

@@ -1,0 +1,155 @@
+name: Android llama.cpp arm64 native POC
+
+on:
+  pull_request:
+    paths:
+      - "android/llama-cpp-poc/**"
+      - "android/app/src/main/java/com/vyronai/mobile/inference/llamacpp/**"
+      - "android/app/src/main/res/drawable-nodpi/bcr_group_logo.png"
+      - ".github/workflows/android-llama-cpp-arm64-poc.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-llama-android-arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NDK_VERSION: "27.2.12479018"
+      VYRON_BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Check out VYRON AI
+        uses: actions/checkout@v4
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools cmake;3.31.6 build-tools;35.0.0
+      - name: Install pinned Android NDK
+        run: |
+          sdkmanager --install "ndk;${NDK_VERSION}"
+          echo "ANDROID_NDK=${ANDROID_SDK_ROOT}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+      - name: Fetch pinned llama.cpp source
+        run: |
+          git clone --depth 1 --branch v1.1.1 https://github.com/ggml-org/llama.cpp.git third_party/llama.cpp
+          git -C third_party/llama.cpp rev-parse HEAD | tee llama-cpp-source-commit.txt
+      - name: Configure minimal portable Android arm64 runtime
+        run: |
+          cmake -S third_party/llama.cpp -B build-android-arm64 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 \
+            -DGGML_NATIVE=OFF \
+            -DGGML_OPENMP=OFF \
+            -DGGML_LLAMAFILE=OFF \
+            -DLLAMA_OPENSSL=OFF \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_COMMON=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_TOOLS=OFF \
+            -DLLAMA_BUILD_SERVER=OFF \
+            -DLLAMA_BUILD_APP=OFF \
+            -DLLAMA_BUILD_MTMD=OFF \
+            -DLLAMA_TOOLS_INSTALL=OFF \
+            -DBUILD_SHARED_LIBS=ON
+      - name: Build core inference libraries
+        run: cmake --build build-android-arm64 --config Release --parallel 2 --target llama
+      - name: Install native runtime libraries
+        run: cmake --install build-android-arm64 --prefix android/llama-cpp-poc/output --config Release
+      - name: Configure JNI bridge against pinned native libraries
+        run: |
+          cmake -S android/llama-cpp-poc/jni -B build-vyron-llama-jni \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 \
+            -DLLAMA_RUNTIME_DIR="$PWD/android/llama-cpp-poc/output/lib" \
+            -DLLAMA_INCLUDE_DIR="$PWD/third_party/llama.cpp/include" \
+            -DGGML_INCLUDE_DIR="$PWD/third_party/llama.cpp/ggml/include"
+      - name: Build and package JNI bridge
+        run: |
+          cmake --build build-vyron-llama-jni --config Release --parallel 2 --target vyron_llama_jni
+          install -m 0644 build-vyron-llama-jni/lib/libvyron_llama_jni.so android/llama-cpp-poc/output/lib/libvyron_llama_jni.so
+      - name: Stage ARM64 libraries into isolated diagnostic APK
+        run: |
+          mkdir -p android/llama-cpp-poc/probe-app/app/src/main/jniLibs/arm64-v8a
+          cp android/llama-cpp-poc/output/lib/*.so android/llama-cpp-poc/probe-app/app/src/main/jniLibs/arm64-v8a/
+          mkdir -p android/llama-cpp-poc/probe-app/app/src/main/res/drawable-nodpi
+          test -s android/app/src/main/res/drawable-nodpi/bcr_group_logo.png
+          cp android/app/src/main/res/drawable-nodpi/bcr_group_logo.png android/llama-cpp-poc/probe-app/app/src/main/res/drawable-nodpi/bcr_group_logo.png
+          if grep -q 'android.permission.INTERNET' android/llama-cpp-poc/probe-app/app/src/main/AndroidManifest.xml; then
+            echo "Diagnostic probe must remain offline" >&2
+            exit 1
+          fi
+      - name: Set up JDK 17 for diagnostic APK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle for diagnostic APK
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Build isolated ARM64 diagnostic APK
+        run: gradle -p android/llama-cpp-poc/probe-app :app:assembleDebug
+      - name: Verify final APK manifest, ABI set, and packaged library count
+        shell: bash
+        run: bash -n android/llama-cpp-poc/verify-apk.sh && bash android/llama-cpp-poc/verify-apk.sh
+      - name: Verify arm64 ELF architecture, JNI exports, and dependency closure
+        shell: bash
+        run: |
+          set -euo pipefail
+          LLVM_BIN="${ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          READelf="${LLVM_BIN}/llvm-readelf"
+          test -x "$READelf"
+          mapfile -t LIBS < <(find android/llama-cpp-poc/output -type f -name '*.so' | sort)
+          test "${#LIBS[@]}" -eq 5
+          for library in "${LIBS[@]}"; do
+            machine=$("$READelf" -h "$library" | awk -F: '/Machine:/ {gsub(/^[[:space:]]+/, "", $2); print $2}')
+            echo "$library -> $machine"
+            test "$machine" = "AArch64"
+          done
+          LIB_DIR="android/llama-cpp-poc/output/lib"
+          test -f "$LIB_DIR/libllama.so"
+          test -f "$LIB_DIR/libggml.so"
+          test -f "$LIB_DIR/libggml-base.so"
+          test -f "$LIB_DIR/libggml-cpu.so"
+          JNI_BRIDGE="$LIB_DIR/libvyron_llama_jni.so"
+          test -f "$JNI_BRIDGE"
+          JNI_SYMBOLS=$("$READelf" --dyn-syms --wide "$JNI_BRIDGE")
+          for symbol in nativeInitialize nativeLoadModel nativeUnloadModel nativeShutdown; do
+            grep -q "Java_com_vyronai_mobile_inference_llamacpp_LlamaCppNativeBridge_${symbol}" <<< "$JNI_SYMBOLS"
+          done
+          for library in "${LIBS[@]}"; do
+            while IFS= read -r dependency; do
+              case "$dependency" in
+                libggml*.so|libllama.so|libvyron_llama_jni.so)
+                  test -f "$LIB_DIR/$dependency" || {
+                    echo "Missing packaged native dependency: $dependency (required by $library)" >&2
+                    exit 1
+                  }
+                  ;;
+              esac
+            done < <("$READelf" -d "$library" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p')
+          done
+          if find android/llama-cpp-poc/output -type f -perm -111 | grep -q .; then
+            echo "Unexpected executable in minimal runtime package" >&2
+            exit 1
+          fi
+      - name: Record minimal runtime artifact inventory
+        run: |
+          find android/llama-cpp-poc/output -type f -printf '%P %s bytes\n' | sort | tee android/llama-cpp-poc/output-manifest.txt
+          test -n "$(find android/llama-cpp-poc/output -type f)"
+      - name: Upload arm64 native POC
+        uses: actions/upload-artifact@v4
+        with:
+          name: VYRON-llama-cpp-v1.1.1-android-arm64-poc
+          path: |
+            android/llama-cpp-poc/output/
+            android/llama-cpp-poc/probe-app/app/build/outputs/apk/debug/app-debug.apk
+            android/llama-cpp-poc/output-manifest.txt
+            llama-cpp-source-commit.txt
+          if-no-files-found: error
+          retention-days: 7

@@ -2,6 +2,9 @@ package com.vyronai.mobile.models
 
 import java.io.File
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.Properties
 import java.util.UUID
@@ -16,7 +19,7 @@ data class ModelAssetMetadata(
     val sizeBytes: Long,
     val sha256: String,
     val installedAtEpochMillis: Long,
-    val status: String = "VERIFIED",
+    val status: String = "SELF_HASHED_UNVERIFIED",
 )
 
 sealed interface ModelImportResult {
@@ -31,6 +34,8 @@ enum class RejectionReason {
     INSUFFICIENT_STORAGE,
     INVALID_EXPECTED_SHA256,
     SHA256_MISMATCH,
+    UNSUPPORTED_MODEL_FORMAT,
+    INVALID_GGUF_HEADER,
 }
 
 /**
@@ -71,7 +76,11 @@ class ModelAssetStore(
             if (!modelsDirectory.exists() && !modelsDirectory.mkdirs()) {
                 return@withContext ModelImportResult.Failed("Unable to create private model directory")
             }
-            val requiredBytes = (declaredSizeBytes ?: 0L) + minimumFreeBytes
+            val requiredBytes = try {
+                Math.addExact(declaredSizeBytes ?: 0L, minimumFreeBytes)
+            } catch (_: ArithmeticException) {
+                return@withContext ModelImportResult.Rejected(RejectionReason.INSUFFICIENT_STORAGE)
+            }
             if (modelsDirectory.usableSpace < requiredBytes) {
                 return@withContext ModelImportResult.Rejected(RejectionReason.INSUFFICIENT_STORAGE)
             }
@@ -94,11 +103,16 @@ class ModelAssetStore(
                         val count = stream.read(buffer)
                         if (count < 0) break
                         if (count == 0) continue
-                        copiedBytes += count
-                        if (copiedBytes > maximumModelBytes) {
+                        if (copiedBytes > maximumModelBytes - count.toLong()) {
                             return@withContext ModelImportResult.Rejected(RejectionReason.MODEL_TOO_LARGE)
                         }
-                        if (modelsDirectory.usableSpace < minimumFreeBytes + count) {
+                        copiedBytes += count
+                        val requiredReserve = try {
+                            Math.addExact(minimumFreeBytes, count.toLong())
+                        } catch (_: ArithmeticException) {
+                            return@withContext ModelImportResult.Rejected(RejectionReason.INSUFFICIENT_STORAGE)
+                        }
+                        if (modelsDirectory.usableSpace < requiredReserve) {
                             return@withContext ModelImportResult.Rejected(RejectionReason.INSUFFICIENT_STORAGE)
                         }
                         digest.update(buffer, 0, count)
@@ -108,6 +122,10 @@ class ModelAssetStore(
 
                 if (copiedBytes == 0L) {
                     return@withContext ModelImportResult.Rejected(RejectionReason.EMPTY_FILE)
+                }
+                val headerRejection = validateGgufHeader(stagedModel)
+                if (headerRejection != null) {
+                    return@withContext ModelImportResult.Rejected(headerRejection)
                 }
                 if (declaredSizeBytes != null && copiedBytes != declaredSizeBytes) {
                     return@withContext ModelImportResult.Failed("Source size changed during import")
@@ -123,6 +141,7 @@ class ModelAssetStore(
                     sizeBytes = copiedBytes,
                     sha256 = actualSha256,
                     installedAtEpochMillis = clockMillis(),
+                    status = if (expected != null) "EXPECTED_SHA256_MATCHED" else "SELF_HASHED_UNVERIFIED",
                 )
                 writeMetadataAtomically(stagingDirectory, metadata)
                 moveDirectoryAtomically(stagingDirectory, finalDirectory)
@@ -134,6 +153,48 @@ class ModelAssetStore(
             } finally {
                 if (stagingDirectory.exists()) stagingDirectory.deleteRecursively()
             }
+        }
+    }
+
+    private fun validateGgufHeader(file: File): RejectionReason? {
+        // llama.cpp v1.1.1 supports GGUF v2 and v3. This bounded preflight
+        // recognizes the header only; the native runtime must parse the full model.
+        if (file.length() < 4L) return RejectionReason.INVALID_GGUF_HEADER
+
+        return try {
+            RandomAccessFile(file, "r").use { reader ->
+                val magic = ByteArray(4)
+                reader.readFully(magic)
+                if (!magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))) {
+                    return RejectionReason.UNSUPPORTED_MODEL_FORMAT
+                }
+                if (reader.length() < 24L) return RejectionReason.INVALID_GGUF_HEADER
+
+                val remainingHeader = ByteArray(20)
+                reader.readFully(remainingHeader)
+                val buffer = ByteBuffer.wrap(remainingHeader).order(ByteOrder.LITTLE_ENDIAN)
+                val version = buffer.getInt(0)
+                val tensorCount = buffer.getLong(4)
+                val metadataCount = buffer.getLong(12)
+                val remainingBytes = reader.length() - 24L
+
+                if (version !in 2..3 || tensorCount <= 0 || metadataCount < 0) {
+                    return RejectionReason.INVALID_GGUF_HEADER
+                }
+
+                // Bound declared record counts by the smallest possible serialized
+                // records before accepting them as a plausible GGUF header.
+                if (tensorCount > remainingBytes / 33L) {
+                    return RejectionReason.INVALID_GGUF_HEADER
+                }
+                val remainingAfterTensorRecords = remainingBytes - tensorCount * 33L
+                if (metadataCount > remainingAfterTensorRecords / 14L) {
+                    return RejectionReason.INVALID_GGUF_HEADER
+                }
+                null
+            }
+        } catch (_: java.io.IOException) {
+            RejectionReason.INVALID_GGUF_HEADER
         }
     }
 

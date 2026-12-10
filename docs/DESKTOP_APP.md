@@ -36,7 +36,7 @@ The **System Diagnostics** tab refreshes `GET /api/v1/diagnostics`. The endpoint
 - **Welcome & Setup:** local Ollama version/model detection, editable local model selection, and explicit `.env` save.
 - **System Diagnostics:** read-only API, local Ollama, chat/vision model, SQLite integrity, and workspace readiness checks. No secrets or absolute paths are displayed.
 - **Chat & Voice:** conversation ID, local Ollama / configured OpenAI selector, explicit cloud consent checkbox, history loading, optional audio-file transcription, and local speech playback.
-- **Agent Workflows:** create a workflow from editable JSON, inspect its ID/status, explicitly approve it, and confirm each individual local Ollama step before execution.
+- **Agent Workflows:** create a workflow from editable JSON, inspect its ID/status, refresh its event history, explicitly approve it, confirm each individual local Ollama step before execution, and cancel a workflow with a separate confirmation. Workflow and step IDs are validated by the desktop client before they are inserted into API paths. Pending steps are marked cancelled; completed steps remain intact. An active specialist step must finish before cancellation can proceed.
 - **Memory:** search the local SQLite FTS index, optionally scoped to a conversation.
 - **Approved Tools:** load the allowlisted catalog, enter arguments as JSON, inspect the exact action in a confirmation dialog, and execute only after confirmation.
 - **Integrations:** inspect bridge readiness, enter the administrator token for the current session, list registered clients, register clients with a one-time secret dialog, and revoke selected clients after confirmation.
@@ -53,7 +53,7 @@ Desktop API requests run in window-owned Qt worker threads. Once the user closes
 - The desktop app does not store API keys. Cloud enablement and keys remain in the local .env configuration.
 - OpenAI is selectable only when the API reports it configured, and each cloud message requires the explicit consent checkbox. The API independently enforces consent and configuration.
 - Local chat, conversation history, and memory search continue to use the existing API and SQLite database.
-- Workflow approval is confirmed separately from running each individual step. A step still uses the local Ollama specialist engine only.
+- Workflow approval is confirmed separately from running each individual step. A step still uses the local Ollama specialist engine only. Workflow cancellation is separately confirmed, preserves completed outputs, closes pending steps, and is rejected while a local model step is active.
 - Tool execution shows the exact tool and JSON arguments before asking for confirmation. The API enforces the allowlist, workspace boundary, and per-call approval.
 - Voice actions are optional and local. There is no automatic listening, wake word, or background recording.
 

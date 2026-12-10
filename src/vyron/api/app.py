@@ -2,7 +2,6 @@ import base64
 import binascii
 import json
 import os
-import re
 import sqlite3
 import uuid
 from contextlib import asynccontextmanager
@@ -14,12 +13,15 @@ from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from vyron.agents.models import StepResult, WorkflowApproval, WorkflowPlan
+from vyron.agents.traces import SQLiteWorkflowTraceStore, WorkflowEvent
 from vyron.config.settings import get_settings
 from vyron.desktop.onboarding import inspect_ollama
 from vyron.integrations.bridge import router as bridge_router
+from vyron.memory import ConversationMemory, SQLiteMemoryStore
+from vyron.providers.contracts import ImageAnalysisProvider, TextGenerationProvider
 from vyron.providers.ollama import OllamaProvider
 from vyron.providers.openai_responses import OpenAIResponsesProvider
-from vyron.tools import TOOL_CATALOG, ToolExecutionError, execute_tool
+from vyron.tools import TOOL_CATALOG, ToolExecutionError, execute_tool, get_tool_policy
 
 settings = get_settings()
 
@@ -83,37 +85,22 @@ def init_database(db_path: Path) -> None:
 
 
 def save_message(db_path: Path, conversation_id: str, role: str, content: str) -> None:
-    with sqlite3.connect(db_path) as connection:
-        connection.execute("INSERT INTO messages (conversation_id, role, content) VALUES (?, ?, ?)",
-                           (conversation_id, role, content))
+    SQLiteMemoryStore(db_path).save_message(conversation_id, role, content)
 
 
 def recent_messages(db_path: Path, conversation_id: str, limit: int = 12) -> list[dict]:
-    with sqlite3.connect(db_path) as connection:
-        connection.row_factory = sqlite3.Row
-        rows = connection.execute(
-            "SELECT role, content, created_at FROM messages WHERE conversation_id=? "
-            "ORDER BY id DESC LIMIT ?", (conversation_id, limit)).fetchall()
-    return [dict(row) for row in reversed(rows)]
+    return SQLiteMemoryStore(db_path).recent_messages(conversation_id, limit)
 
 
 def search_messages(db_path: Path, query: str, conversation_id: str | None,
                     limit: int) -> list[dict]:
-    terms = re.findall(r"[A-Za-z0-9_]+", query)
-    if not terms:
-        return []
-    match_query = " AND ".join(f'"{term}"' for term in terms)
-    sql = ("SELECT m.conversation_id, m.role, m.content, m.created_at "
-           "FROM messages_fts f JOIN messages m ON m.id=f.rowid WHERE messages_fts MATCH ?")
-    params: list[object] = [match_query]
-    if conversation_id:
-        sql += " AND m.conversation_id=?"
-        params.append(conversation_id)
-    sql += " ORDER BY m.id DESC LIMIT ?"
-    params.append(limit)
-    with sqlite3.connect(db_path) as connection:
-        connection.row_factory = sqlite3.Row
-        return [dict(row) for row in connection.execute(sql, params).fetchall()]
+    return SQLiteMemoryStore(db_path).search_messages(query, conversation_id, limit)
+
+
+def record_workflow_event(db_path: Path, workflow_id: str, event_type: str,
+                          step_id: str | None = None, detail: str = "") -> None:
+    SQLiteWorkflowTraceStore(db_path).append(WorkflowEvent(
+        workflow_id=workflow_id, event_type=event_type, step_id=step_id, detail=detail))
 
 
 def audit_tool(db_path: Path, tool_name: str, path: str | None,
@@ -177,9 +164,19 @@ def diagnostics() -> dict[str, object]:
     models = ollama.get("models", []) if ollama.get("ok") else []
     chat_model = settings.ollama_model.strip()
     vision_model = settings.ollama_vision_model.strip()
-    chat_available = bool(chat_model and chat_model in models)
+    ollama_reachable = bool(ollama.get("ok"))
+    chat_available = bool(ollama_reachable and chat_model and chat_model in models)
+    chat_model_status = (
+        "unknown" if not ollama_reachable else
+        "available" if chat_available else "missing"
+    )
     vision_configured = bool(vision_model)
-    vision_available = bool(vision_configured and vision_model in models)
+    vision_available = bool(ollama_reachable and vision_configured and vision_model in models)
+    vision_status = (
+        "not_configured" if not vision_configured else
+        "unknown" if not ollama_reachable else
+        "available" if vision_available else "missing"
+    )
 
     database_path = settings.data_dir / "vyron.db"
     workspace_path = settings.data_dir / "workspace"
@@ -206,14 +203,13 @@ def diagnostics() -> dict[str, object]:
             "status": "ready" if ollama.get("ok") else "unavailable",
             "version": ollama.get("version", ""),
             "installed_model_count": len(models),
+            "installed_models": models,
             "chat_model": chat_model,
-            "chat_model_status": "available" if chat_available else "missing",
+            "chat_model_status": chat_model_status,
         },
         "vision": {
             "model": vision_model,
-            "status": "not_configured" if not vision_configured else (
-                "available" if vision_available else "missing"
-            ),
+            "status": vision_status,
         },
         "storage": {
             "status": "ready" if storage_ready else "attention",
@@ -249,7 +245,7 @@ async def analyze_image(request: VisionRequest) -> dict[str, str]:
         raise HTTPException(status_code=400, detail="Image content does not match the declared PNG, JPEG, or WebP type.")
     if not settings.ollama_vision_model.strip():
         raise HTTPException(status_code=503, detail="Configure VYRON_OLLAMA_VISION_MODEL first.")
-    provider = OllamaProvider(settings.ollama_base_url, settings.ollama_vision_model)
+    provider: ImageAnalysisProvider = OllamaProvider(settings.ollama_base_url, settings.ollama_vision_model)
     try:
         analysis = await provider.analyze_image(request.prompt, request.image_base64)
     except (httpx.HTTPError, RuntimeError) as exc:
@@ -259,7 +255,8 @@ async def analyze_image(request: VisionRequest) -> dict[str, str]:
 
 @app.get("/api/v1/providers")
 async def providers() -> dict[str, object]:
-    return {"local": {"name": "ollama", "available": True, "default": True},
+    ollama = inspect_ollama(settings.ollama_base_url, timeout=3.0)
+    return {"local": {"name": "ollama", "available": bool(ollama.get("ok")), "default": True},
             "cloud": {"name": "openai",
                       "enabled": settings.cloud_enabled and bool(settings.openai_api_key),
                       "requires_per_request_consent": True}}
@@ -268,7 +265,8 @@ async def providers() -> dict[str, object]:
 @app.get("/api/v1/conversations/{conversation_id}/messages")
 async def conversation_history(conversation_id: str,
                                limit: int = Query(default=50, ge=1, le=200)):
-    rows = recent_messages(settings.data_dir / "vyron.db", conversation_id, limit)
+    memory: ConversationMemory = SQLiteMemoryStore(settings.data_dir / "vyron.db")
+    rows = memory.recent_messages(conversation_id, limit)
     return {"conversation_id": conversation_id, "messages": rows}
 
 
@@ -276,7 +274,8 @@ async def conversation_history(conversation_id: str,
 async def memory_search(q: str = Query(min_length=1, max_length=200),
                         conversation_id: str | None = Query(default=None, min_length=1, max_length=128),
                         limit: int = Query(default=20, ge=1, le=100)):
-    rows = search_messages(settings.data_dir / "vyron.db", q, conversation_id, limit)
+    memory: ConversationMemory = SQLiteMemoryStore(settings.data_dir / "vyron.db")
+    rows = memory.search_messages(q, conversation_id, limit)
     return {"query": q, "count": len(rows), "results": rows}
 
 
@@ -287,12 +286,14 @@ async def list_tools() -> dict[str, object]:
 
 @app.post("/api/v1/tools/{tool_name}/execute")
 async def run_tool(tool_name: str, request: ToolExecutionRequest) -> dict[str, object]:
-    if tool_name not in TOOL_CATALOG:
-        raise HTTPException(status_code=404, detail="Unknown VYRON tool.")
+    try:
+        policy = get_tool_policy(tool_name)
+    except ToolExecutionError as exc:
+        raise HTTPException(status_code=404, detail="Unknown VYRON tool.") from exc
     db_path = settings.data_dir / "vyron.db"
     path = request.arguments.get("path")
     safe_path = path if isinstance(path, str) else None
-    if not request.approved:
+    if policy.approval_required and not request.approved:
         audit_tool(db_path, tool_name, safe_path, "denied", "Explicit approval was not supplied.")
         raise HTTPException(status_code=403, detail="Approval required. Review this exact action and approve it.")
     try:
@@ -345,6 +346,7 @@ async def create_agent_workflow(plan: WorkflowPlan) -> dict[str, object]:
             "INSERT INTO workflow_steps (workflow_id, step_id, agent, status) VALUES (?, ?, ?, ?)",
             [(workflow_id, step.id, step.agent, "pending") for step in plan.steps],
         )
+    record_workflow_event(db_path, workflow_id, "created", detail="Workflow submitted for approval.")
     return {"workflow_id": workflow_id, "status": "awaiting_approval",
             "approval_required": True, "plan": plan.model_dump()}
 
@@ -364,6 +366,20 @@ async def get_agent_workflow(workflow_id: str) -> dict[str, object]:
     return {"workflow": dict(workflow), "steps": [dict(step) for step in steps]}
 
 
+@app.get("/api/v1/agents/workflows/{workflow_id}/events")
+async def get_agent_workflow_events(
+    workflow_id: str, limit: int = Query(default=100, ge=1, le=500)
+) -> dict[str, object]:
+    db_path = settings.data_dir / "vyron.db"
+    with sqlite3.connect(db_path) as connection:
+        exists = connection.execute("SELECT 1 FROM workflows WHERE id=?", (workflow_id,)).fetchone()
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Workflow not found.")
+    events = SQLiteWorkflowTraceStore(db_path).list_for_workflow(workflow_id, limit)
+    return {"workflow_id": workflow_id, "count": len(events),
+            "events": [event.model_dump(mode="json") for event in events]}
+
+
 @app.post("/api/v1/agents/workflows/{workflow_id}/approve")
 async def approve_agent_workflow(workflow_id: str,
                                  request: WorkflowApproval) -> dict[str, object]:
@@ -371,6 +387,7 @@ async def approve_agent_workflow(workflow_id: str,
         raise HTTPException(status_code=403, detail="Explicit workflow approval is required.")
     db_path = settings.data_dir / "vyron.db"
     with sqlite3.connect(db_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
             "SELECT status FROM workflows WHERE id=?", (workflow_id,)).fetchone()
         if row is None:
@@ -380,9 +397,51 @@ async def approve_agent_workflow(workflow_id: str,
         connection.execute(
             "UPDATE workflows SET status='approved', updated_at=CURRENT_TIMESTAMP WHERE id=?",
             (workflow_id,))
+    record_workflow_event(db_path, workflow_id, "approved", detail="User approved the workflow plan.")
     return {"workflow_id": workflow_id, "status": "approved",
             "message": "Workflow approved. Specialist handoffs remain manually supervised."}
 
+
+
+@app.post("/api/v1/agents/workflows/{workflow_id}/cancel")
+async def cancel_agent_workflow(workflow_id: str) -> dict[str, object]:
+    """Cancel a workflow between steps; never interrupt an active provider call."""
+    db_path = settings.data_dir / "vyron.db"
+    with sqlite3.connect(db_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        workflow = connection.execute(
+            "SELECT status FROM workflows WHERE id=?", (workflow_id,)
+        ).fetchone()
+        if workflow is None:
+            raise HTTPException(status_code=404, detail="Workflow not found.")
+        if workflow[0] in {"completed", "cancelled"}:
+            raise HTTPException(status_code=409, detail="Workflow cannot be cancelled in its current state.")
+        running_step = connection.execute(
+            "SELECT 1 FROM workflow_steps WHERE workflow_id=? AND status='running' LIMIT 1",
+            (workflow_id,),
+        ).fetchone()
+        if running_step is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="A specialist step is running. Cancel after the active step finishes.",
+            )
+        connection.execute(
+            "UPDATE workflows SET status='cancelled', updated_at=CURRENT_TIMESTAMP WHERE id=?",
+            (workflow_id,),
+        )
+        connection.execute(
+            "UPDATE workflow_steps SET status='cancelled' "
+            "WHERE workflow_id=? AND status='pending'",
+            (workflow_id,),
+        )
+    record_workflow_event(
+        db_path, workflow_id, "cancelled", detail="User cancelled the workflow."
+    )
+    return {
+        "workflow_id": workflow_id,
+        "status": "cancelled",
+        "message": "Workflow cancelled. No further steps can run.",
+    }
 
 
 
@@ -400,6 +459,7 @@ async def run_agent_step(workflow_id: str, step_id: str,
                          request: AgentStepRunRequest) -> dict[str, object]:
     db_path = settings.data_dir / "vyron.db"
     with sqlite3.connect(db_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         connection.row_factory = sqlite3.Row
         workflow = connection.execute(
             "SELECT status, objective, plan_json FROM workflows WHERE id=?",
@@ -427,6 +487,8 @@ async def run_agent_step(workflow_id: str, step_id: str,
         connection.execute(
             "UPDATE workflows SET status='running', updated_at=CURRENT_TIMESTAMP WHERE id=?",
             (workflow_id,))
+    record_workflow_event(db_path, workflow_id, "step_started", step_id,
+                          "Local specialist step started.")
     prior_work = "\\n\\n".join(
         f"Completed prerequisite {key}:\\n{value}" for key, value in completed.items()
         if key in step["depends_on"])
@@ -445,9 +507,9 @@ async def run_agent_step(workflow_id: str, step_id: str,
         "Return a useful result for this step. Be transparent about uncertainty."
     )
     try:
-        provider = OllamaProvider(settings.ollama_base_url, settings.ollama_model)
+        provider: TextGenerationProvider = OllamaProvider(settings.ollama_base_url, settings.ollama_model)
         result = await provider.chat(prompt)
-    except (httpx.HTTPError, RuntimeError) as exc:
+    except (httpx.HTTPError, RuntimeError, ValueError) as exc:
         with sqlite3.connect(db_path) as connection:
             connection.execute(
                 "UPDATE workflow_steps SET status='pending' "
@@ -459,6 +521,8 @@ async def run_agent_step(workflow_id: str, step_id: str,
             connection.execute(
                 "UPDATE workflows SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
                 ("completed" if remaining == 0 else "approved", workflow_id))
+        record_workflow_event(db_path, workflow_id, "step_failed", step_id,
+                              "Local provider failed; step returned to pending for retry.")
         raise HTTPException(status_code=502, detail=f"Local agent provider error: {exc}") from exc
     with sqlite3.connect(db_path) as connection:
         connection.execute(
@@ -472,6 +536,8 @@ async def run_agent_step(workflow_id: str, step_id: str,
         connection.execute(
             "UPDATE workflows SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
             (workflow_status, workflow_id))
+    record_workflow_event(db_path, workflow_id, "step_completed", step_id,
+                          "Local specialist result persisted.")
     return {"workflow_id": workflow_id, "step_id": step_id, "agent": step["agent"],
             "step_status": "completed", "workflow_status": workflow_status,
             "result": result}
@@ -482,6 +548,7 @@ async def complete_agent_step(workflow_id: str, step_id: str,
                               request: StepResult) -> dict[str, object]:
     db_path = settings.data_dir / "vyron.db"
     with sqlite3.connect(db_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         connection.row_factory = sqlite3.Row
         workflow = connection.execute(
             "SELECT status, plan_json FROM workflows WHERE id=?", (workflow_id,)).fetchone()
@@ -511,6 +578,8 @@ async def complete_agent_step(workflow_id: str, step_id: str,
         connection.execute(
             "UPDATE workflows SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
             (new_status, workflow_id))
+    record_workflow_event(db_path, workflow_id, "step_completed", step_id,
+                          "Manually supplied step result persisted.")
     return {"workflow_id": workflow_id, "step_id": step_id,
             "step_status": "completed", "workflow_status": new_status}
 
@@ -518,6 +587,8 @@ async def complete_agent_step(workflow_id: str, step_id: str,
 @app.post("/api/v1/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest) -> ChatResponse:
     db_path = settings.data_dir / "vyron.db"
+    memory: ConversationMemory = SQLiteMemoryStore(db_path)
+    provider: TextGenerationProvider
     if request.provider == "openai":
         if not request.cloud_consent:
             raise HTTPException(status_code=403, detail="Cloud consent is required for this request. No data was sent.")
@@ -529,14 +600,14 @@ async def chat(request: ChatRequest) -> ChatResponse:
         prompt = request.message
     else:
         provider = OllamaProvider(settings.ollama_base_url, settings.ollama_model)
-        history = recent_messages(db_path, request.conversation_id, 12)
+        history = memory.recent_messages(request.conversation_id, 12)
         context = "\n".join(f"{m['role'].capitalize()}: {m['content']}" for m in history)
         prompt = (f"Conversation history (use only when relevant):\n{context}\n\nUser: {request.message}"
                   if context else request.message)
-    save_message(db_path, request.conversation_id, "user", request.message)
+    memory.save_message(request.conversation_id, "user", request.message)
     try:
         reply = await provider.chat(prompt)
     except (httpx.HTTPError, RuntimeError) as exc:
         raise HTTPException(status_code=502, detail=f"AI provider error: {exc}") from exc
-    save_message(db_path, request.conversation_id, "assistant", reply)
+    memory.save_message(request.conversation_id, "assistant", reply)
     return ChatResponse(conversation_id=request.conversation_id, provider=request.provider, reply=reply)
