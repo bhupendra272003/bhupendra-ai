@@ -1,44 +1,69 @@
-# VYRON AI for Android — early native shell
+# VYRON AI for Android — early native app
 
-This is the first native Android module for VYRON AI, built with Kotlin and Jetpack Compose.
+The Android module is a Kotlin and Jetpack Compose app shell for VYRON AI. It includes local device diagnostics, encrypted conversation history, and model-file management. **It does not yet include a working on-device inference runtime.**
 
-## Current scope
+## Implemented capabilities
 
-- Native Android launcher activity and dark chat UI.
-- Chat submissions pass through a runtime-neutral InferenceProvider interface.
-- The default UnavailableInferenceProvider explicitly reports that no on-device model is installed.
-- No Android INTERNET permission, network client, cloud provider, model runtime, persistent chat store, or laptop pairing.
-- No model is bundled in the APK.
-- This build is not yet a functional AI assistant.
+- Native Android launcher, splash experience, and BCR GROUP-branded VYRON AI interface.
+- Read-only device diagnostics for Android version/API, supported ABIs, available and total RAM, available and total app-data filesystem storage, and Android's low-RAM flag.
+- Runtime-neutral `InferenceProvider` interface. The current default provider returns `ModelNotReady`; it never sends prompts to a network service.
+- Encrypted on-device conversation history using AES-GCM and an Android Keystore-managed key.
+- Conversation restore, history listing, individual deletion, and explicit delete-all/key-erasure flow.
+- Model-file import through Android's Storage Access Framework into app-private storage.
+- Streaming SHA-256 calculation during import, integrity re-verification, installed-model listing, and explicit model deletion.
+- Import safety limits: 512 MiB maximum file size and a 1 GiB free-space reserve.
+- Runtime-readiness evaluator and unit tests for declared Android API, ABI, available RAM, and free-storage requirements.
 
-## Target device
+## Important current limitations
 
-The first physical test target is OPPO A16, 4 GB RAM and 64 GB storage. The published India configuration lists a MediaTek Helio G35 and ColorOS 11.1 based on Android 11. Verify the phone's actual Android version under Settings → About device.
+- No actual LLM inference runtime is integrated. The chat UI is not yet a functioning AI assistant.
+- No model is bundled in the APK. Importing a file only stores and verifies its bytes; it does not prove the file is a supported model, load it, or make chat inference available.
+- No Android `INTERNET` permission, network client, cloud provider, or automatic cloud fallback is included.
+- No laptop pairing or companion connection is implemented.
+- Readiness evaluation is a preflight check only. It does not guarantee that a model will load, remain stable, or perform acceptably.
+- Model authenticity, architecture compatibility, quantization compatibility, runtime support, and license must be checked separately.
 
-A 4 GB phone has limited memory headroom for local language models. Do not assume that any model will fit or run acceptably. Model/runtime selection is a separate, benchmarked milestone.
+## Device diagnostic snapshot supplied for development
+
+The supplied device snapshot reports:
+
+| Property | Reported value |
+|---|---:|
+| Android version / API | Android 12 / API 31 |
+| Supported ABIs | `arm64-v8a`, `armeabi-v7a`, `armeabi` |
+| Total RAM | 3.70 GiB |
+| Available RAM at capture | 1.15 GiB |
+| Total storage partition | 48.69 GiB |
+| Available storage at capture | 8.16 GiB |
+| Android low-RAM device flag | No |
+
+Available RAM and storage are point-in-time readings and can change. The ABI list is device capability information; the app must still package a compatible native runtime for the ABI it uses. Prefer the 64-bit `arm64-v8a` path when supported, while retaining 32-bit compatibility only if the selected runtime requires it.
+
+**Do not select or promise a model based on total RAM alone.** Measure peak memory, cold-start time, first-token latency, sustained generation speed, battery use, and thermal behavior on the actual phone before enabling inference.
 
 ## Build
 
-Open the android/ directory in Android Studio with JDK 17 and Android SDK 35 installed, or build from a machine with Gradle 8.9:
+Open the `android/` directory in Android Studio with JDK 17 and Android SDK 35 installed, or use a machine with Gradle 8.9:
 
-    gradle -p android testDebugUnitTest
-    gradle -p android assembleDebug
+```bash
+gradle -p android testDebugUnitTest
+gradle -p android assembleDebug
+```
 
 Expected debug APK after a successful build:
 
-    android/app/build/outputs/apk/debug/app-debug.apk
+```
+android/app/build/outputs/apk/debug/app-debug.apk
+```
 
-This APK is a UI shell for development only, not a functional AI assistant.
+The repository's Android GitHub Actions workflow runs unit tests and builds a debug APK for matching pull requests and configured branches.
 
-## Model files
+## Next development gates
 
-The model import, integrity, storage, replacement, and deletion design is documented in Android model asset lifecycle (../docs/ANDROID_MODEL_ASSET_LIFECYCLE.md). It is a specification only; no model manager or model binary is implemented yet.
-
-## Next stages
-
-1. Install the shell on the OPPO A16 and verify startup, layout, memory usage, and Android compatibility.
-2. Confirm Android version, CPU ABI, and available storage on the physical phone.
-3. Benchmark a small supported on-device inference runtime/model against the device's real memory and thermal limits.
-4. Implement explicit model import and integrity verification before adding runtime-specific loading.
-5. Add durable local conversation storage.
-6. Add secure laptop companion pairing only after the mobile authentication design is implemented.
+1. Install the current shell on the physical phone and verify launch, navigation, diagnostics, encrypted history, and model import.
+2. Capture a fresh device snapshot while idle and under normal app load.
+3. Resolve a compatible Android Gradle Plugin/Kotlin/Compose toolchain before adding LiteRT-LM or another runtime.
+4. Build an isolated CPU-first proof of concept with a specifically licensed, supported, quantized model.
+5. Benchmark and validate offline operation, memory pressure, cancellation, corruption, low storage, process death, battery, and thermal behavior.
+6. Only after those gates pass, connect the runtime behind `InferenceProvider` and expose model readiness in the chat UI.
+7. Design secure laptop companion pairing separately; do not add network permissions until that feature has its own reviewed authentication and privacy design.
