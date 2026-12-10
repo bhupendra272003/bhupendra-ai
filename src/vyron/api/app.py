@@ -509,7 +509,7 @@ async def run_agent_step(workflow_id: str, step_id: str,
     try:
         provider: TextGenerationProvider = OllamaProvider(settings.ollama_base_url, settings.ollama_model)
         result = await provider.chat(prompt)
-    except (httpx.HTTPError, RuntimeError) as exc:
+    except (httpx.HTTPError, RuntimeError, ValueError) as exc:
         with sqlite3.connect(db_path) as connection:
             connection.execute(
                 "UPDATE workflow_steps SET status='pending' "
