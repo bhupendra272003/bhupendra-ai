@@ -184,7 +184,11 @@ class ModelAssetStore(
 
                 // Bound declared record counts by the smallest possible serialized
                 // records before accepting them as a plausible GGUF header.
-                if (tensorCount > remainingBytes / 33L || metadataCount > remainingBytes / 14L) {
+                if (tensorCount > remainingBytes / 33L) {
+                    return RejectionReason.INVALID_GGUF_HEADER
+                }
+                val remainingAfterTensorRecords = remainingBytes - tensorCount * 33L
+                if (metadataCount > remainingAfterTensorRecords / 14L) {
                     return RejectionReason.INVALID_GGUF_HEADER
                 }
                 null
