@@ -46,4 +46,43 @@ class RuntimeReadinessEvaluatorTest {
         )
         assertTrue(result.ready)
     }
+
+    @Test fun rejectsInvalidDeviceMeasurementsInsteadOfTreatingThemAsCompatible() {
+        val result = RuntimeReadinessEvaluator.evaluate(
+            RuntimeDeviceProfile(0, " ", -1L, -1L),
+            requirements
+        )
+        assertFalse(result.ready)
+        assertEquals(setOf(RuntimeReadinessIssue.INVALID_DEVICE_PROFILE), result.issues)
+    }
+
+    @Test fun rejectsInvalidModelRequirementsBeforeComparingCapabilities() {
+        val invalidRequirements = requirements.copy(
+            minimumAndroidApi = 0,
+            supportedAbis = setOf("arm64-v8a", " "),
+            minimumAvailableRamBytes = 0L,
+            requiredFreeStorageBytes = -1L
+        )
+        val result = RuntimeReadinessEvaluator.evaluate(
+            RuntimeDeviceProfile(35, "arm64-v8a", 4096L, 8192L),
+            invalidRequirements
+        )
+        assertFalse(result.ready)
+        assertEquals(setOf(RuntimeReadinessIssue.INVALID_MODEL_REQUIREMENTS), result.issues)
+    }
+
+    @Test fun reportsBothInvalidInputsWhenDeviceAndManifestAreMalformed() {
+        val result = RuntimeReadinessEvaluator.evaluate(
+            RuntimeDeviceProfile(0, "", -1L, -1L),
+            requirements.copy(minimumAvailableRamBytes = 0L)
+        )
+        assertFalse(result.ready)
+        assertEquals(
+            setOf(
+                RuntimeReadinessIssue.INVALID_DEVICE_PROFILE,
+                RuntimeReadinessIssue.INVALID_MODEL_REQUIREMENTS
+            ),
+            result.issues
+        )
+    }
 }
