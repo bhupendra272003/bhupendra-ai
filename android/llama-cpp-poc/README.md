@@ -1,54 +1,49 @@
 # Android llama.cpp native runtime POC
 
-Status: native core libraries and an isolated JNI backend probe are built in CI. This is not a production integration and does not load a model or perform inference.
+Status: the isolated diagnostic app now includes a bounded user-selected GGUF import path and explicit native model load/unload controls. It still does not generate tokens and is not connected to production chat.
 
-## Target device facts
-
-The supplied VYRON diagnostics reported Android 12 / API 31, arm64-v8a support, 3.70 GiB total RAM, 1.14 GiB available RAM at capture time, and 8.73 GiB available storage. These are point-in-time values. The native build targets arm64-v8a and Android API 28 or newer; it does not imply that a model will fit in memory.
-
-## Pinned source and build
+## Target and build
 
 - Upstream: https://github.com/ggml-org/llama.cpp
-- Release tag: v1.1.1
-- Build target: Android NDK, arm64-v8a, API 28
-- Standalone diagnostic app minimum SDK: API 28, aligned with the native libraries' Android API baseline.
-- Portable baseline: GGML_NATIVE=OFF, GGML_OPENMP=OFF, GGML_LLAMAFILE=OFF, LLAMA_OPENSSL=OFF
-- Build scope: core `llama` shared library and its GGML dependencies only
-- Disabled: common utilities, examples, tools, server, unified CLI, tests, and MTMD
-- JNI bridge: `libvyron_llama_jni.so`, linked against the four core shared libraries
-- The output is isolated under this POC and is not added to the shipping APK.
+- Pinned release: v1.1.1
+- Android NDK, arm64-v8a, API 28 baseline
+- Diagnostic APK: minSdk 28, targetSdk 35
+- Portable CPU baseline: GGML_NATIVE=OFF, GGML_OPENMP=OFF, GGML_LLAMAFILE=OFF, LLAMA_OPENSSL=OFF
+- Exactly five native libraries: llama, ggml, ggml-cpu, ggml-base, and the project JNI bridge
+- The POC is isolated and is not added to the shipping APK.
 
-The upstream CMake project exposes separate build switches for optional tools, examples, server, tests, and common utilities. This POC disables those optional targets so the artifact contains only the libraries needed for the project-owned JNI adapter. See the pinned upstream [CMakeLists.txt](https://github.com/ggml-org/llama.cpp/blob/v1.1.1/CMakeLists.txt) and [Android NDK guide](https://github.com/ggml-org/llama.cpp/blob/v1.1.1/docs/android.md).
+## Diagnostic model-load flow
 
-## JNI probe boundary
+1. User explicitly chooses a document through Android's system document picker.
+2. The app copies the selected file into app-private storage; it does not download or bundle model weights.
+3. Import rejects files over 500 MiB, requires at least 700 MiB currently available system RAM, and performs a bounded GGUF magic/version (v2/v3) preflight.
+4. The app calculates SHA-256 as an integrity fingerprint. This is not publisher authentication, a digital signature, or proof of model license.
+5. After native backend initialization, the user explicitly taps **Load selected model**. llama.cpp loads one model with CPU-only settings and memory mapping.
+6. The user can explicitly unload the model. Backend shutdown also frees a loaded model before releasing llama.cpp.
+7. The copyable device report records import, model-load, shutdown, model size, local SHA-256, device/OS/ABI, current RAM/storage, and clearly labels token generation as not implemented.
 
-- `LlamaCppNativeBridge.kt` declares the JNI methods used by the probe.
-- `LlamaCppRuntimeProbe` loads libraries only when explicitly invoked, in dependency order.
-- The native probe initializes llama.cpp's backend and returns its system-information string; shutdown releases the backend.
-- Runtime exceptions during backend initialization are converted into an explicit unavailable result so the diagnostic screen can show a failure instead of remaining in a loading state.
-- If JNI cannot allocate the system-information return string, the native bridge frees the backend before returning failure.
-- The probe does not open a model, accept prompts, or generate tokens.
-- The diagnostic screen provides a copyable device test report with UTC capture time, app package/version, exact branch commit, device/OS/ABI details, current available RAM and app-data filesystem storage, initialization and shutdown results, native system information, and explicit model/inference NOT TESTED labels. The clipboard and on-screen report use the same captured snapshot.
-- The initialize and shutdown controls are disabled while each operation is running to prevent overlapping user actions.
-- The Kotlin bridge is not registered as the production `InferenceProvider`; `UnavailableInferenceProvider` remains the safe default.
-- No INTERNET permission or cloud fallback is added.
+The 500 MiB import cap and 700 MiB available-RAM floor are conservative diagnostic gates, not a guarantee that a model fits. The GGUF header check is not a complete GGUF parser or security validation. Only load models whose architecture, quantization, source checksum, and license have been independently reviewed. Use a trusted model source.
+
+## JNI lifecycle
+
+- nativeInitialize initializes the backend.
+- nativeLoadModel accepts an app-private path and loads at most one model.
+- nativeUnloadModel releases the model.
+- nativeShutdown releases any remaining model and then the backend.
+- Kotlin serializes operations and exposes the lifecycle only from the diagnostic activity.
+- The JNI adapter is not registered as the production inference provider. The production unavailable provider remains the default.
+- No INTERNET permission, cloud fallback, background microphone, or automatic model downloader is added.
 
 ## CI verification
 
-The workflow compiles the pinned llama.cpp core, compiles the JNI bridge with the Android NDK, and packages exactly five shared objects. Before upload, it inspects the final APK's merged manifest to confirm the package ID, minSdk 28, targetSdk 35, and absence of INTERNET permission; it also confirms that the APK contains exactly five native libraries under arm64-v8a and no other ABI. It then checks every packaged shared object with `llvm-readelf` for ELF machine `AArch64`, verifies that both JNI entry points required by the Kotlin bridge are exported, and confirms every internal llama.cpp/GGML shared-library dependency is present. Unexpected executable files are rejected. The workflow uploads the verified diagnostic APK plus the native library inventory.
+The ARM64 workflow builds the pinned llama.cpp libraries and diagnostic APK. It verifies the final merged APK manifest, package ID, SDK levels, absence of INTERNET permission, ARM64-only packaging, exactly five shared libraries, AArch64 ELF machine type, dependency closure, and all four exported JNI methods (nativeInitialize, nativeLoadModel, nativeUnloadModel, nativeShutdown).
 
-## Acceptance gates
+CI compilation does not prove that a selected model loads on a physical phone. Physical OPPO A16 testing must capture model identity/license, cold load result and duration, memory before/after, unload/shutdown, and airplane-mode status. Token generation, first-token latency, tokens/sec, cancellation, thermal and battery testing remain later gates.
 
-1. CI must configure and compile the pinned upstream source and JNI bridge successfully.
-2. Every packaged shared library must pass the AArch64 ELF check, both JNI methods must be exported, and internal native dependencies must resolve within the packaged library set.
-3. Install the diagnostic APK on Android API 31, tap **Initialize native backend**, then **Shutdown backend**, and use **Copy device test report** to capture the result. Both initialization and shutdown must report PASS.
-4. Select a model only after verifying its exact GGUF architecture, quantization, source, checksum, and model license.
-5. Benchmark cold load, first-token latency, sustained tokens/sec, peak process memory, thermal throttling, and battery use on the physical OPPO A16.
-6. Integrate generation only behind the existing provider contract; retain the unavailable provider as production default until device acceptance.
-7. No cloud fallback, background microphone, or network permission is introduced by this POC.
+## Safety and acceptance boundary
 
-## Known limitations
-
-- The upstream Android Studio sample declares a higher minSdk than the target phone, so this POC uses the lower-level NDK route instead.
-- The isolated diagnostic APK is built by CI and contains only arm64-v8a native libraries. It exposes explicit initialize/shutdown buttons and reports a copyable device acceptance report stamped with the source commit and a resource snapshot. It does not load a model or generate tokens. The APK is a CI artifact; no on-device load test has been performed.
-- A successful host CI cross-compile is not a substitute for installation and runtime validation on the physical device.
+- Keep all changes on feature/b-one-hybrid-intelligence-foundation; do not change main.
+- Keep production inference disabled until physical-device evidence is reviewed.
+- Never treat a local SHA-256 as publisher verification.
+- Do not infer model compatibility or available memory from a past device snapshot.
+- No cloud fallback or network permission is introduced by this POC.
