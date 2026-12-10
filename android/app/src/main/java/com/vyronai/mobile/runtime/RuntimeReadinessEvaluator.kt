@@ -15,6 +15,8 @@ data class RuntimeModelRequirements(
 )
 
 enum class RuntimeReadinessIssue {
+    INVALID_DEVICE_PROFILE,
+    INVALID_MODEL_REQUIREMENTS,
     UNSUPPORTED_ANDROID_VERSION,
     UNSUPPORTED_ABI,
     INSUFFICIENT_AVAILABLE_RAM,
@@ -31,6 +33,23 @@ object RuntimeReadinessEvaluator {
         device: RuntimeDeviceProfile,
         model: RuntimeModelRequirements
     ): RuntimeReadiness {
+        val invalidDevice = device.androidApiLevel <= 0 ||
+            device.abi.isBlank() ||
+            device.availableRamBytes < 0L ||
+            device.availableStorageBytes < 0L
+        val invalidModel = model.minimumAndroidApi <= 0 ||
+            model.supportedAbis.any { it.isBlank() } ||
+            model.minimumAvailableRamBytes <= 0L ||
+            model.requiredFreeStorageBytes < 0L
+
+        if (invalidDevice || invalidModel) {
+            val invalidIssues = buildSet {
+                if (invalidDevice) add(RuntimeReadinessIssue.INVALID_DEVICE_PROFILE)
+                if (invalidModel) add(RuntimeReadinessIssue.INVALID_MODEL_REQUIREMENTS)
+            }
+            return RuntimeReadiness(ready = false, issues = invalidIssues)
+        }
+
         val issues = buildSet {
             if (device.androidApiLevel < model.minimumAndroidApi) {
                 add(RuntimeReadinessIssue.UNSUPPORTED_ANDROID_VERSION)
